@@ -1,0 +1,58 @@
+{
+  "run_id": "RUN-DEMO-20261207-001",
+  "generated_at": "2026-12-07T13:32:32.444846+00:00",
+  "document": {
+    "path": "testcase-agent/examples/sample-prd.md",
+    "sha256": "b774ad496df802ac52861d074eec88ced84aaf62415ea553f985d080345cb2b1",
+    "char_count": 2525
+  },
+  "versions": {
+    "workflow": "generate-testcases.workflow.js@v2",
+    "prompts": "2026-12-07",
+    "schemas": "feature-points@1, test-cases@1, review@1"
+  },
+  "model_route": {
+    "extractor": "child-default",
+    "designer": "child-default",
+    "reviewer": "child-default"
+  },
+  "counts": {
+    "features": 5,
+    "rules": 20,
+    "open_questions": 8,
+    "cases": {
+      "F-AUDIT-001": 12,
+      "F-CLAIM-001": 11,
+      "F-COUPON-001": 12
+    },
+    "total_cases": 35
+  },
+  "reviews": {
+    "F-AUDIT-001": {
+      "score": 66,
+      "verdict": "revise"
+    },
+    "F-CLAIM-001": {
+      "score": 71,
+      "verdict": "revise"
+    },
+    "F-COUPON-001": {
+      "score": 68,
+      "verdict": "revise"
+    }
+  },
+  "checks": {
+    "validate_features": {
+      "errors": 0,
+      "warnings": 0
+    },
+    "validate_cases": {
+      "errors": 0,
+      "warnings": 20
+    }
+  },
+  "notes": [
+    "演示运行：只为 3/5 个功能点生成用例",
+    "全部评审结论为 revise，未做定向修复"
+  ]
+}

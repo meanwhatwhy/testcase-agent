@@ -1,0 +1,1075 @@
+{
+  "run_id": "RUN-DEMO-20261207-001",
+  "feature_id": "F-AUDIT-001",
+  "cases": [
+    {
+      "case_id": "TC-F-AUDIT-001-001",
+      "feature_id": "F-AUDIT-001",
+      "title": "运营提交草稿券审核后状态变为待审核",
+      "type": "functional",
+      "priority": "P0",
+      "technique": "state_transition",
+      "automation": "api",
+      "preconditions": [
+        "优惠券 CPN202612070001 状态为「草稿」，创建人 ops_1001，满减券门槛 100.00、面额 20.00",
+        "运营账号 ops_1001 已登录运营后台且具备提交审核权限"
+      ],
+      "test_data": [
+        {
+          "field": "券ID",
+          "value": "CPN202612070001"
+        },
+        {
+          "field": "当前状态",
+          "value": "草稿"
+        },
+        {
+          "field": "审核动作",
+          "value": "提交审核"
+        },
+        {
+          "field": "操作人",
+          "value": "ops_1001"
+        },
+        {
+          "field": "提交时间",
+          "value": "2026-12-07 21:25:00"
+        }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "以 ops_1001 进入「优惠券中心 > 券管理 > 我的券」，检索 CPN202612070001",
+          "expected": "列表状态列显示「草稿」，「提交审核」按钮可点击"
+        },
+        {
+          "step": 2,
+          "action": "点击「提交审核」，抓取 POST /api/coupon/audit/submit 响应，请求体 {\"coupon_id\":\"CPN202612070001\",\"action\":\"submit\"}",
+          "expected": "响应 HTTP 200，响应体 code=0，message=\"success\""
+        },
+        {
+          "step": 3,
+          "action": "读取响应 data 并刷新列表",
+          "expected": "data.status=\"待审核\"，data.submit_time=\"2026-12-07 21:25:00\"，列表状态列变为「待审核」，「提交审核」按钮置灰不可点击"
+        },
+        {
+          "step": 4,
+          "action": "查询 coupon 表与 audit_log 表",
+          "expected": "coupon.status=PENDING_AUDIT、submit_by=ops_1001、submit_time=2026-12-07 21:25:00；audit_log 新增 1 条 action=SUBMIT、operator=ops_1001、from_status=DRAFT、to_status=PENDING_AUDIT"
+        },
+        {
+          "step": 5,
+          "action": "以审核员 audit_2001 登录并查看待审核列表",
+          "expected": "待审核列表出现 CPN202612070001，状态「待审核」，提交人显示 ops_1001"
+        }
+      ],
+      "expected_result": "提交成功：HTTP 200 且 code=0，data.status=\"待审核\"；运营侧列表状态列由「草稿」变为「待审核」且「提交审核」按钮置灰；coupon 表 status=PENDING_AUDIT 并落库 submit_by=ops_1001、submit_time=2026-12-07 21:25:00；audit_log 新增 1 条 DRAFT→PENDING_AUDIT 记录；审核员待审核列表可检索到该券。",
+      "postconditions": [
+        "券处于「待审核」状态，等待审核员处理",
+        "未产生发布数据与用户领取记录"
+      ],
+      "traceability": {
+        "rule_ids": [
+          "BR-F-AUDIT-001-01"
+        ],
+        "source_sections": [
+          "3.2 审核与发布"
+        ]
+      },
+      "tags": [
+        "提交审核",
+        "状态流转",
+        "草稿转待审核",
+        "冒烟",
+        "P0"
+      ],
+      "review": {
+        "status": "pending",
+        "score": null,
+        "issues": []
+      }
+    },
+    {
+      "case_id": "TC-F-AUDIT-001-002",
+      "feature_id": "F-AUDIT-001",
+      "title": "审核员审核通过后券发布并记录审核人与审核时间",
+      "type": "functional",
+      "priority": "P0",
+      "technique": "state_transition",
+      "automation": "api",
+      "preconditions": [
+        "优惠券 CPN202612070001 状态为「待审核」，submit_by=ops_1001、submit_time=2026-12-07 21:25:00",
+        "审核员账号 audit_2001 已登录且绑定审核员角色"
+      ],
+      "test_data": [
+        {
+          "field": "券ID",
+          "value": "CPN202612070001"
+        },
+        {
+          "field": "当前状态",
+          "value": "待审核"
+        },
+        {
+          "field": "审核动作",
+          "value": "审核通过"
+        },
+        {
+          "field": "审核人",
+          "value": "audit_2001"
+        },
+        {
+          "field": "审核意见",
+          "value": "资料齐全，同意发布"
+        },
+        {
+          "field": "审核时间",
+          "value": "2026-12-07 21:30:00"
+        }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "audit_2001 打开审核待办详情",
+          "expected": "详情展示券面信息、提交人 ops_1001、提交时间 2026-12-07 21:25:00，「通过」与「驳回」按钮均可用"
+        },
+        {
+          "step": 2,
+          "action": "点击「通过」，抓取 POST /api/coupon/audit/approve 响应，请求体 {\"coupon_id\":\"CPN202612070001\",\"action\":\"approve\",\"remark\":\"资料齐全，同意发布\"}",
+          "expected": "响应 HTTP 200，code=0，message=\"success\""
+        },
+        {
+          "step": 3,
+          "action": "读取响应 data 并刷新审核详情",
+          "expected": "data.status=\"已发布\"，data.auditor=\"audit_2001\"，data.audit_time=\"2026-12-07 21:30:00\""
+        },
+        {
+          "step": 4,
+          "action": "查询 coupon 表与 audit_log 表",
+          "expected": "coupon.status=PUBLISHED、auditor=audit_2001、audit_time=2026-12-07 21:30:00、publish_time 非空；audit_log 新增 1 条 action=APPROVE、from_status=PENDING_AUDIT、to_status=PUBLISHED、operator=audit_2001"
+        },
+        {
+          "step": 5,
+          "action": "以登录用户身份查看用户端优惠券列表",
+          "expected": "该券出现在用户端可领取列表，状态标识「已发布」，领取按钮可点击"
+        }
+      ],
+      "expected_result": "审核通过成功：HTTP 200 code=0，data.status=\"已发布\"、data.auditor=\"audit_2001\"、data.audit_time=\"2026-12-07 21:30:00\"；coupon 表 status=PUBLISHED，auditor、audit_time、publish_time 均已落库，且审核人 audit_2001 与提交人 ops_1001 不同；audit_log 新增 1 条 PENDING_AUDIT→PUBLISHED 记录；用户端可领取列表出现该券。",
+      "postconditions": [
+        "券处于「已发布」状态，进入可领取范围",
+        "审核人与审核时间已固化，不可被后续操作覆盖"
+      ],
+      "traceability": {
+        "rule_ids": [
+          "BR-F-AUDIT-001-02"
+        ],
+        "source_sections": [
+          "3.2 审核与发布"
+        ]
+      },
+      "tags": [
+        "审核通过",
+        "发布",
+        "审核人留痕",
+        "P0"
+      ],
+      "review": {
+        "status": "pending",
+        "score": null,
+        "issues": []
+      }
+    },
+    {
+      "case_id": "TC-F-AUDIT-001-003",
+      "feature_id": "F-AUDIT-001",
+      "title": "已驳回券修改后重新提交回到待审核且券ID不变",
+      "type": "functional",
+      "priority": "P1",
+      "technique": "state_transition",
+      "automation": "api",
+      "preconditions": [
+        "优惠券 CPN202612070003 状态为「已驳回」，reject_reason=\"面额与门槛关系不清晰，需补充说明\"，创建人 ops_1001，审核人 audit_2001",
+        "ops_1001 已登录运营后台"
+      ],
+      "test_data": [
+        {
+          "field": "券ID",
+          "value": "CPN202612070003"
+        },
+        {
+          "field": "当前状态",
+          "value": "已驳回"
+        },
+        {
+          "field": "原驳回原因",
+          "value": "面额与门槛关系不清晰，需补充说明"
+        },
+        {
+          "field": "修改字段",
+          "value": "使用说明"
+        },
+        {
+          "field": "使用说明新值",
+          "value": "满100元减20元，限日用百货品类，不与其他优惠叠加"
+        },
+        {
+          "field": "审核动作",
+          "value": "提交审核"
+        },
+        {
+          "field": "重新提交时间",
+          "value": "2026-12-07 21:40:00"
+        }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "ops_1001 打开该券详情",
+          "expected": "状态显示「已驳回」，页面展示驳回原因、审核人 audit_2001 与审核时间"
+        },
+        {
+          "step": 2,
+          "action": "将使用说明改为 test_data 中的新值并保存",
+          "expected": "保存成功 HTTP 200、code=0，状态仍为「已驳回」，使用说明展示新文案"
+        },
+        {
+          "step": 3,
+          "action": "点击「重新提交审核」，抓取 POST /api/coupon/audit/submit 响应",
+          "expected": "HTTP 200、code=0，data.status=\"待审核\"，data.coupon_id 仍为 CPN202612070003"
+        },
+        {
+          "step": 4,
+          "action": "查询 coupon 表与 audit_log 表",
+          "expected": "coupon.status=PENDING_AUDIT，reject_reason 保留原值；audit_log 新增 action=RESUBMIT、from_status=REJECTED、to_status=PENDING_AUDIT；coupon 表记录数未增加"
+        },
+        {
+          "step": 5,
+          "action": "以审核员 audit_2001 查看待审核列表",
+          "expected": "CPN202612070003 重新出现在待审核列表，状态「待审核」"
+        }
+      ],
+      "expected_result": "重新提交成功：HTTP 200 code=0，data.status=\"待审核\" 且 data.coupon_id 仍为 CPN202612070003（未新建券记录）；券详情状态由「已驳回」变为「待审核」，历史驳回原因与审核人 audit_2001 仍可查看；coupon 表 status=PENDING_AUDIT 且 reject_reason 保留原值，audit_log 新增 1 条 REJECTED→PENDING_AUDIT 记录；审核员待审核列表重新出现该券。",
+      "postconditions": [
+        "券回到「待审核」，等待审核员处理",
+        "历史驳回记录保留，可用于追溯"
+      ],
+      "traceability": {
+        "rule_ids": [
+          "BR-F-AUDIT-001-01",
+          "BR-F-AUDIT-001-03"
+        ],
+        "source_sections": [
+          "3.2 审核与发布"
+        ]
+      },
+      "tags": [
+        "重新提交",
+        "已驳回转待审核",
+        "券ID复用",
+        "P1"
+      ],
+      "review": {
+        "status": "pending",
+        "score": null,
+        "issues": []
+      }
+    },
+    {
+      "case_id": "TC-F-AUDIT-001-004",
+      "feature_id": "F-AUDIT-001",
+      "title": "已发布券仅修改使用说明成功且禁改字段保持不变",
+      "type": "functional",
+      "priority": "P1",
+      "technique": "decision_table",
+      "automation": "api",
+      "preconditions": [
+        "优惠券 CPN202612070002 状态为「已发布」，审核人 audit_2001",
+        "券面：满减券、面额 20.00、门槛 100.00、发放总量 1000、有效期 2026-12-01 00:00:00 至 2026-12-31 23:59:59"
+      ],
+      "test_data": [
+        {
+          "field": "券ID",
+          "value": "CPN202612070002"
+        },
+        {
+          "field": "当前状态",
+          "value": "已发布"
+        },
+        {
+          "field": "修改字段",
+          "value": "使用说明"
+        },
+        {
+          "field": "使用说明原值",
+          "value": "满100元减20元"
+        },
+        {
+          "field": "使用说明新值",
+          "value": "满100元减20元，每单限用1张，不与其他优惠叠加，退款后券不退回"
+        },
+        {
+          "field": "券类型",
+          "value": "满减券"
+        },
+        {
+          "field": "面额",
+          "value": "20.00"
+        },
+        {
+          "field": "使用门槛",
+          "value": "100.00"
+        },
+        {
+          "field": "发放总量",
+          "value": "1000"
+        },
+        {
+          "field": "有效期",
+          "value": "2026-12-01 00:00:00 ~ 2026-12-31 23:59:59"
+        }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "ops_1001 打开该已发布券的编辑页，检查各字段可编辑状态",
+          "expected": "使用说明输入框可编辑；券类型、面额、使用门槛、有效期、发放总量均为只读（输入框 disabled 或不提供编辑入口）"
+        },
+        {
+          "step": 2,
+          "action": "将使用说明改为新值并保存，抓取 PUT /api/coupon/CPN202612070002 响应",
+          "expected": "HTTP 200、code=0，data.instruction 为提交的新文案，data.status=\"已发布\""
+        },
+        {
+          "step": 3,
+          "action": "刷新券详情页",
+          "expected": "使用说明展示新文案；券状态仍「已发布」；面额仍 20.00、门槛仍 100.00"
+        },
+        {
+          "step": 4,
+          "action": "查询 coupon 表与操作日志表",
+          "expected": "instruction 为新值；coupon_type、amount、threshold、total、valid_start、valid_end 与修改前完全一致；status 仍 PUBLISHED；操作日志新增 action=UPDATE_INSTRUCTION、operator=ops_1001"
+        }
+      ],
+      "expected_result": "修改成功：HTTP 200 code=0，使用说明更新为新文案并在详情页即时展示；券状态保持「已发布」；coupon 表 amount=20.00、threshold=100.00、total=1000、valid_start=2026-12-01 00:00:00、valid_end=2026-12-31 23:59:59 均未变化；操作日志新增 UPDATE_INSTRUCTION 记录且 operator=ops_1001。",
+      "postconditions": [
+        "券仍为「已发布」，使用说明为新值",
+        "券面其余字段与修改前逐字段一致"
+      ],
+      "traceability": {
+        "rule_ids": [
+          "BR-F-AUDIT-001-04"
+        ],
+        "source_sections": [
+          "3.2 审核与发布"
+        ]
+      },
+      "tags": [
+        "使用说明可改",
+        "已发布",
+        "决策表",
+        "P1"
+      ],
+      "review": {
+        "status": "pending",
+        "score": null,
+        "issues": []
+      }
+    },
+    {
+      "case_id": "TC-F-AUDIT-001-005",
+      "feature_id": "F-AUDIT-001",
+      "title": "待审核券再次提交审核被拒绝且状态保持待审核",
+      "type": "negative",
+      "priority": "P0",
+      "technique": "error_guessing",
+      "automation": "api",
+      "preconditions": [
+        "优惠券 CPN202612070001 状态为「待审核」，submit_time=2026-12-07 21:25:00",
+        "ops_1001 已登录运营后台"
+      ],
+      "test_data": [
+        {
+          "field": "券ID",
+          "value": "CPN202612070001"
+        },
+        {
+          "field": "当前状态",
+          "value": "待审核"
+        },
+        {
+          "field": "审核动作",
+          "value": "提交审核"
+        },
+        {
+          "field": "操作人",
+          "value": "ops_1001"
+        },
+        {
+          "field": "连续提交次数",
+          "value": "2"
+        }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "ops_1001 打开该券详情",
+          "expected": "状态显示「待审核」，「提交审核」按钮已置灰不可点击"
+        },
+        {
+          "step": 2,
+          "action": "绕过前端直接 POST /api/coupon/audit/submit 请求体 {\"coupon_id\":\"CPN202612070001\",\"action\":\"submit\"}，连续发送 2 次",
+          "expected": "两次均返回 HTTP 409，响应体 code=2001，message=\"仅「草稿」「已驳回」状态的券可提交审核\""
+        },
+        {
+          "step": 3,
+          "action": "刷新券详情并查询 coupon 表、audit_log 表",
+          "expected": "页面状态仍「待审核」；coupon.status=PENDING_AUDIT、submit_time 仍为 2026-12-07 21:25:00；audit_log 中 SUBMIT 记录仍为 1 条"
+        }
+      ],
+      "expected_result": "提交被拒绝：两次请求均返回 HTTP 409、code=2001，message=\"仅「草稿」「已驳回」状态的券可提交审核\"，页面以 toast 展示该文案且状态不变；coupon 表 status 仍 PENDING_AUDIT、submit_time 未被覆盖，audit_log 无新增 SUBMIT 记录（仍 1 条）。",
+      "postconditions": [
+        "券保持「待审核」，无副作用写入",
+        "重复请求不产生新的审核待办"
+      ],
+      "traceability": {
+        "rule_ids": [
+          "BR-F-AUDIT-001-01"
+        ],
+        "source_sections": [
+          "3.2 审核与发布"
+        ]
+      },
+      "tags": [
+        "重复提交",
+        "非法状态流转",
+        "幂等",
+        "P0"
+      ],
+      "review": {
+        "status": "pending",
+        "score": null,
+        "issues": []
+      }
+    },
+    {
+      "case_id": "TC-F-AUDIT-001-006",
+      "feature_id": "F-AUDIT-001",
+      "title": "驳回原因仅含空格时驳回失败且券仍为待审核",
+      "type": "negative",
+      "priority": "P0",
+      "technique": "error_guessing",
+      "automation": "api",
+      "preconditions": [
+        "优惠券 CPN202612070001 状态为「待审核」",
+        "审核员账号 audit_2001 已登录且具备审核员角色"
+      ],
+      "test_data": [
+        {
+          "field": "券ID",
+          "value": "CPN202612070001"
+        },
+        {
+          "field": "当前状态",
+          "value": "待审核"
+        },
+        {
+          "field": "审核动作",
+          "value": "驳回"
+        },
+        {
+          "field": "驳回原因（3 个半角空格）",
+          "value": "   "
+        },
+        {
+          "field": "驳回原因（去空格后长度）",
+          "value": "0"
+        },
+        {
+          "field": "审核人",
+          "value": "audit_2001"
+        }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "audit_2001 在审核详情点击「驳回」，弹出驳回原因输入框",
+          "expected": "弹窗要求填写驳回原因，输入框右下角显示计数 0/200"
+        },
+        {
+          "step": 2,
+          "action": "在驳回原因输入框输入 3 个半角空格后点击「确认驳回」，抓取 POST /api/coupon/audit/reject 响应，请求体 {\"coupon_id\":\"CPN202612070001\",\"action\":\"reject\",\"reject_reason\":\"   \"}",
+          "expected": "响应 HTTP 400，响应体 code=2002"
+        },
+        {
+          "step": 3,
+          "action": "查看响应 errors 并查询 coupon 表与 audit_log 表",
+          "expected": "errors[0].field=\"reject_reason\"、message=\"驳回原因必填，长度 1–200 字\"；coupon.status 仍 PENDING_AUDIT、reject_reason 为 NULL、auditor 与 audit_time 未写入；audit_log 无 REJECT 记录"
+        }
+      ],
+      "expected_result": "驳回失败：HTTP 400、code=2002，errors[0].field=\"reject_reason\" 且 message=\"驳回原因必填，长度 1–200 字\"，弹窗内以红字提示且不关闭；coupon 表 status 仍 PENDING_AUDIT、reject_reason 仍为 NULL、auditor 与 audit_time 均未写入；audit_log 无 REJECT 记录。",
+      "postconditions": [
+        "券保持「待审核」",
+        "审核员可补充有效驳回原因后重试"
+      ],
+      "traceability": {
+        "rule_ids": [
+          "BR-F-AUDIT-001-03"
+        ],
+        "source_sections": [
+          "3.2 审核与发布"
+        ]
+      },
+      "tags": [
+        "驳回原因必填",
+        "空白字符",
+        "校验",
+        "P0"
+      ],
+      "review": {
+        "status": "pending",
+        "score": null,
+        "issues": []
+      }
+    },
+    {
+      "case_id": "TC-F-AUDIT-001-007",
+      "feature_id": "F-AUDIT-001",
+      "title": "已发布券修改面额等五个禁改字段均被拒绝",
+      "type": "negative",
+      "priority": "P1",
+      "technique": "decision_table",
+      "automation": "api",
+      "preconditions": [
+        "优惠券 CPN202612070002 状态为「已发布」，审核人 audit_2001",
+        "修改前券面：满减券、面额 20.00、门槛 100.00、发放总量 1000、有效期结束 2026-12-31 23:59:59"
+      ],
+      "test_data": [
+        {
+          "field": "券ID",
+          "value": "CPN202612070002"
+        },
+        {
+          "field": "当前状态",
+          "value": "已发布"
+        },
+        {
+          "field": "面额改值",
+          "value": "50.00"
+        },
+        {
+          "field": "使用门槛改值",
+          "value": "150.00"
+        },
+        {
+          "field": "券类型改值",
+          "value": "折扣券"
+        },
+        {
+          "field": "发放总量改值",
+          "value": "2000"
+        },
+        {
+          "field": "有效期结束时间改值",
+          "value": "2027-01-31 23:59:59"
+        }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "ops_1001 打开该已发布券的编辑页，检查上述 5 个字段的编辑控件",
+          "expected": "券类型、面额、使用门槛、有效期、发放总量均为只读，页面无可输入的编辑控件"
+        },
+        {
+          "step": 2,
+          "action": "依次直接调用 PUT /api/coupon/CPN202612070002，每次仅提交 1 个禁改字段（面额 50.00、门槛 150.00、券类型 折扣券、总量 2000、结束时间 2027-01-31 23:59:59），共 5 次",
+          "expected": "5 次请求均返回 HTTP 400、code=2003"
+        },
+        {
+          "step": 3,
+          "action": "逐次检查响应 errors[0].field 与 message",
+          "expected": "field 依次为 amount、threshold、coupon_type、total、valid_end，message 均为\"已发布的优惠券不可修改该字段\""
+        },
+        {
+          "step": 4,
+          "action": "查询 coupon 表并刷新券详情",
+          "expected": "amount=20.00、threshold=100.00、coupon_type=满减券、total=1000、valid_end=2026-12-31 23:59:59，与修改前一致；status 仍 PUBLISHED"
+        }
+      ],
+      "expected_result": "5 次修改全部被拒绝：每次均返回 HTTP 400、code=2003，errors[0].field 与提交字段一一对应（amount、threshold、coupon_type、total、valid_end），message=\"已发布的优惠券不可修改该字段\"；coupon 表面额仍 20.00、门槛仍 100.00、券类型仍 满减券、发放总量仍 1000、有效期结束仍 2026-12-31 23:59:59，状态仍「已发布」。",
+      "postconditions": [
+        "券面信息未被任何一次请求改动",
+        "券仍为「已发布」，审核人 audit_2001 未变化"
+      ],
+      "traceability": {
+        "rule_ids": [
+          "BR-F-AUDIT-001-04"
+        ],
+        "source_sections": [
+          "3.2 审核与发布"
+        ]
+      },
+      "tags": [
+        "禁改字段",
+        "已发布",
+        "字段矩阵",
+        "P1"
+      ],
+      "review": {
+        "status": "pending",
+        "score": null,
+        "issues": []
+      }
+    },
+    {
+      "case_id": "TC-F-AUDIT-001-008",
+      "feature_id": "F-AUDIT-001",
+      "title": "运营账号调用审核通过接口被拒绝且无审核落库",
+      "type": "negative",
+      "priority": "P1",
+      "technique": "role_matrix",
+      "automation": "api",
+      "preconditions": [
+        "优惠券 CPN202612070001 状态为「待审核」",
+        "ops_1001 已登录，仅具备运营角色，未绑定审核员角色"
+      ],
+      "test_data": [
+        {
+          "field": "券ID",
+          "value": "CPN202612070001"
+        },
+        {
+          "field": "当前状态",
+          "value": "待审核"
+        },
+        {
+          "field": "审核动作",
+          "value": "审核通过"
+        },
+        {
+          "field": "操作人",
+          "value": "ops_1001"
+        },
+        {
+          "field": "操作人角色",
+          "value": "运营"
+        },
+        {
+          "field": "审核人字段期望值",
+          "value": "NULL"
+        }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "ops_1001 打开该券详情",
+          "expected": "页面不展示「通过」「驳回」审核按钮，仅展示券面信息"
+        },
+        {
+          "step": 2,
+          "action": "携带 ops_1001 的 token 直接 POST /api/coupon/audit/approve，请求体 {\"coupon_id\":\"CPN202612070001\",\"action\":\"approve\"}",
+          "expected": "响应 HTTP 403，code=40301，message=\"无审核权限\"，响应体不含券详情字段"
+        },
+        {
+          "step": 3,
+          "action": "查询 coupon 表与 audit_log 表",
+          "expected": "coupon.status 仍 PENDING_AUDIT，auditor 与 audit_time 仍为 NULL；audit_log 无 APPROVE 记录"
+        }
+      ],
+      "expected_result": "审核被拒绝：HTTP 403、code=40301，message=\"无审核权限\"，响应体不含券面数据；运营侧页面不展示审核入口；coupon 表 status 仍 PENDING_AUDIT 且 auditor、audit_time 为 NULL，audit_log 无 APPROVE 记录。",
+      "postconditions": [
+        "券仍「待审核」，等待具备审核员角色的账号处理"
+      ],
+      "traceability": {
+        "rule_ids": [
+          "BR-F-AUDIT-001-02"
+        ],
+        "source_sections": [
+          "3.2 审核与发布"
+        ]
+      },
+      "tags": [
+        "越权审核",
+        "角色矩阵",
+        "403",
+        "P1"
+      ],
+      "review": {
+        "status": "pending",
+        "score": null,
+        "issues": []
+      }
+    },
+    {
+      "case_id": "TC-F-AUDIT-001-009",
+      "feature_id": "F-AUDIT-001",
+      "title": "驳回原因恰为200字时驳回成功并完整落库",
+      "type": "boundary",
+      "priority": "P1",
+      "technique": "boundary_value",
+      "automation": "api",
+      "preconditions": [
+        "优惠券 CPN202612070001 状态为「待审核」",
+        "审核员账号 audit_2001 已登录且具备审核员角色",
+        "驳回原因长度上限为 200 字"
+      ],
+      "test_data": [
+        {
+          "field": "券ID",
+          "value": "CPN202612070001"
+        },
+        {
+          "field": "当前状态",
+          "value": "待审核"
+        },
+        {
+          "field": "审核动作",
+          "value": "驳回"
+        },
+        {
+          "field": "驳回原因字数",
+          "value": "200"
+        },
+        {
+          "field": "驳回原因",
+          "value": "面额与使用门槛的对应关系描述不清，需补充适用商品范围、叠加规则、退款退回规则、限领规则、有效期说明等细则，并请运营补充完整后重新提交审核，并请运营补充完整后重新提交审核，并请运营补充完整后重新提交审核，并请运营补充完整后重新提交审核，并请运营补充完整后重新提交审核，并请运营补充完整后重新提交审核，并请运营补充完整后重新提交审核，并请运营补充完整后重新提交审核，并请运营补充完整后重新提交审核等细则。"
+        },
+        {
+          "field": "审核人",
+          "value": "audit_2001"
+        }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "打开驳回弹窗，粘贴 test_data 中的 200 字驳回原因",
+          "expected": "计数器显示 200/200 且不标红，「确认驳回」按钮可点击"
+        },
+        {
+          "step": 2,
+          "action": "点击「确认驳回」，抓取 POST /api/coupon/audit/reject 响应",
+          "expected": "响应 HTTP 200，code=0，message=\"success\""
+        },
+        {
+          "step": 3,
+          "action": "读取响应 data 并刷新运营侧券详情",
+          "expected": "data.status=\"已驳回\"，data.reject_reason 长度 200 且与提交内容逐字一致，data.auditor=\"audit_2001\""
+        },
+        {
+          "step": 4,
+          "action": "查询 coupon 表与 audit_log 表",
+          "expected": "coupon.status=REJECTED、reject_reason 为完整 200 字（未被截断）、auditor=audit_2001、audit_time 非空；audit_log 新增 1 条 action=REJECT、from_status=PENDING_AUDIT、to_status=REJECTED"
+        }
+      ],
+      "expected_result": "驳回成功：HTTP 200 code=0，data.status=\"已驳回\"；data.reject_reason 与提交的 200 字内容完全一致且长度=200，未被截断；coupon 表 status=REJECTED、reject_reason 长度为 200、auditor=audit_2001、audit_time 非空；运营侧券详情可查看完整驳回原因；audit_log 新增 1 条 PENDING_AUDIT→REJECTED 记录。",
+      "postconditions": [
+        "券为「已驳回」，运营可修改后重新提交",
+        "驳回原因与审核人已落库，运营侧可见"
+      ],
+      "traceability": {
+        "rule_ids": [
+          "BR-F-AUDIT-001-03"
+        ],
+        "source_sections": [
+          "3.2 审核与发布"
+        ]
+      },
+      "tags": [
+        "边界值",
+        "驳回原因200字",
+        "上限",
+        "P1"
+      ],
+      "review": {
+        "status": "pending",
+        "score": null,
+        "issues": []
+      }
+    },
+    {
+      "case_id": "TC-F-AUDIT-001-010",
+      "feature_id": "F-AUDIT-001",
+      "title": "驳回原因201字超上限时驳回失败且内容不被截断",
+      "type": "boundary",
+      "priority": "P0",
+      "technique": "boundary_value",
+      "automation": "api",
+      "preconditions": [
+        "优惠券 CPN202612070001 状态为「待审核」",
+        "审核员账号 audit_2001 已登录且具备审核员角色",
+        "驳回原因长度上限为 200 字"
+      ],
+      "test_data": [
+        {
+          "field": "券ID",
+          "value": "CPN202612070001"
+        },
+        {
+          "field": "当前状态",
+          "value": "待审核"
+        },
+        {
+          "field": "审核动作",
+          "value": "驳回"
+        },
+        {
+          "field": "驳回原因字数",
+          "value": "201"
+        },
+        {
+          "field": "驳回原因",
+          "value": "另面额与使用门槛的对应关系描述不清，需补充适用商品范围、叠加规则、退款退回规则、限领规则、有效期说明等细则，并请运营补充完整后重新提交审核，并请运营补充完整后重新提交审核，并请运营补充完整后重新提交审核，并请运营补充完整后重新提交审核，并请运营补充完整后重新提交审核，并请运营补充完整后重新提交审核，并请运营补充完整后重新提交审核，并请运营补充完整后重新提交审核，并请运营补充完整后重新提交审核等细则。"
+        },
+        {
+          "field": "审核人",
+          "value": "audit_2001"
+        }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "打开驳回弹窗，粘贴 test_data 中的 201 字驳回原因",
+          "expected": "计数器显示 201/200 并以红色标红超出部分"
+        },
+        {
+          "step": 2,
+          "action": "点击「确认驳回」，抓取 POST /api/coupon/audit/reject 响应",
+          "expected": "响应 HTTP 400，响应体 code=2002"
+        },
+        {
+          "step": 3,
+          "action": "查看响应 errors 并查询 coupon 表与 audit_log 表",
+          "expected": "errors[0].field=\"reject_reason\"、message=\"驳回原因长度需为 1–200 字\"；coupon.status 仍 PENDING_AUDIT、reject_reason 为 NULL；audit_log 无 REJECT 记录"
+        },
+        {
+          "step": 4,
+          "action": "检查弹窗内已输入的驳回原因内容",
+          "expected": "输入内容仍为 201 字，未被静默截断为 200 字"
+        }
+      ],
+      "expected_result": "驳回失败：HTTP 400、code=2002，errors[0].field=\"reject_reason\" 且 message=\"驳回原因长度需为 1–200 字\"，弹窗内以红字提示且不关闭，输入内容仍为 201 字未被静默截断；coupon 表 status 仍 PENDING_AUDIT、reject_reason 为 NULL、auditor 与 audit_time 未写入；audit_log 无 REJECT 记录。",
+      "postconditions": [
+        "券保持「待审核」",
+        "审核员需将原因缩短至 200 字内后重试"
+      ],
+      "traceability": {
+        "rule_ids": [
+          "BR-F-AUDIT-001-03"
+        ],
+        "source_sections": [
+          "3.2 审核与发布"
+        ]
+      },
+      "tags": [
+        "边界值",
+        "驳回原因201字",
+        "超限",
+        "不截断",
+        "P0"
+      ],
+      "review": {
+        "status": "pending",
+        "score": null,
+        "issues": []
+      }
+    },
+    {
+      "case_id": "TC-F-AUDIT-001-011",
+      "feature_id": "F-AUDIT-001",
+      "title": "已发布券再次审核被拒绝且审核人信息不被覆盖",
+      "type": "state",
+      "priority": "P0",
+      "technique": "state_transition",
+      "automation": "api",
+      "preconditions": [
+        "优惠券 CPN202612070002 状态为「已发布」，auditor=audit_2001、audit_time=2026-12-07 21:30:00",
+        "审核员账号 audit_2001 已登录"
+      ],
+      "test_data": [
+        {
+          "field": "券ID",
+          "value": "CPN202612070002"
+        },
+        {
+          "field": "当前状态",
+          "value": "已发布"
+        },
+        {
+          "field": "首次审核人",
+          "value": "audit_2001"
+        },
+        {
+          "field": "首次审核时间",
+          "value": "2026-12-07 21:30:00"
+        },
+        {
+          "field": "驳回动作",
+          "value": "驳回"
+        },
+        {
+          "field": "驳回原因",
+          "value": "重复审核测试原因"
+        },
+        {
+          "field": "通过动作",
+          "value": "审核通过"
+        }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "audit_2001 打开待审核列表并检索 CPN202612070002",
+          "expected": "待审核列表不返回该券，列表条目不包含 CPN202612070002"
+        },
+        {
+          "step": 2,
+          "action": "直接 POST /api/coupon/audit/reject，请求体 {\"coupon_id\":\"CPN202612070002\",\"action\":\"reject\",\"reject_reason\":\"重复审核测试原因\"}",
+          "expected": "响应 HTTP 409，code=2001，message=\"仅「待审核」状态的券可审核\""
+        },
+        {
+          "step": 3,
+          "action": "直接 POST /api/coupon/audit/approve，请求体 {\"coupon_id\":\"CPN202612070002\",\"action\":\"approve\"}",
+          "expected": "响应 HTTP 409，code=2001，message=\"仅「待审核」状态的券可审核\""
+        },
+        {
+          "step": 4,
+          "action": "查询 coupon 表与 audit_log 表",
+          "expected": "coupon.status 仍 PUBLISHED，auditor 仍 audit_2001，audit_time 仍 2026-12-07 21:30:00，reject_reason 为 NULL；audit_log 无新增 REJECT 或 APPROVE 记录"
+        }
+      ],
+      "expected_result": "两次审核操作均被拒绝：HTTP 409、code=2001，message=\"仅「待审核」状态的券可审核\"；审核员待审核列表不返回已发布券；coupon 表 status 仍 PUBLISHED，auditor=audit_2001、audit_time=2026-12-07 21:30:00 均未被覆盖，reject_reason 仍为 NULL；audit_log 无新增审核记录。",
+      "postconditions": [
+        "券仍「已发布」，审核留痕保持首次结果",
+        "审核员待办列表不新增该券"
+      ],
+      "traceability": {
+        "rule_ids": [
+          "BR-F-AUDIT-001-02",
+          "BR-F-AUDIT-001-03"
+        ],
+        "source_sections": [
+          "3.2 审核与发布"
+        ]
+      },
+      "tags": [
+        "重复审核",
+        "终态保护",
+        "审核人不可覆盖",
+        "P0"
+      ],
+      "review": {
+        "status": "pending",
+        "score": null,
+        "issues": []
+      }
+    },
+    {
+      "case_id": "TC-F-AUDIT-001-012",
+      "feature_id": "F-AUDIT-001",
+      "title": "运营越权提交他人草稿券审核被拒绝",
+      "type": "permission",
+      "priority": "P1",
+      "technique": "role_matrix",
+      "automation": "api",
+      "preconditions": [
+        "优惠券 CPN202612070004 由 ops_1001 创建，状态为「草稿」",
+        "ops_1002 已登录运营后台，数据范围仅限本人创建的券"
+      ],
+      "test_data": [
+        {
+          "field": "券ID",
+          "value": "CPN202612070004"
+        },
+        {
+          "field": "券创建人",
+          "value": "ops_1001"
+        },
+        {
+          "field": "当前状态",
+          "value": "草稿"
+        },
+        {
+          "field": "操作人",
+          "value": "ops_1002"
+        },
+        {
+          "field": "审核动作",
+          "value": "提交审核"
+        }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "ops_1002 登录并查看「我的券」列表",
+          "expected": "列表仅包含 ops_1002 创建的券，不出现 CPN202612070004"
+        },
+        {
+          "step": 2,
+          "action": "直接 GET /api/coupon/CPN202612070004",
+          "expected": "响应 HTTP 403，code=40301，message=\"无权操作该优惠券\"，响应体不含券面字段"
+        },
+        {
+          "step": 3,
+          "action": "直接 POST /api/coupon/audit/submit，请求体 {\"coupon_id\":\"CPN202612070004\",\"action\":\"submit\"}",
+          "expected": "响应 HTTP 403，code=40301，message=\"无权操作该优惠券\""
+        },
+        {
+          "step": 4,
+          "action": "查询 coupon 表与 audit_log 表",
+          "expected": "CPN202612070004 的 status 仍 DRAFT，submit_by 与 submit_time 仍为 NULL；audit_log 无新增 SUBMIT 记录"
+        }
+      ],
+      "expected_result": "越权提交被拒绝：运营侧列表数据隔离（ops_1002 仅见本人券），详情与提交接口均返回 HTTP 403、code=40301，message=\"无权操作该优惠券\" 且响应不含他人券字段；coupon 表 CPN202612070004 仍 status=DRAFT、submit_by=NULL、submit_time=NULL，audit_log 无 SUBMIT 记录。",
+      "postconditions": [
+        "他人草稿券状态、归属与审核留痕均未变化"
+      ],
+      "traceability": {
+        "rule_ids": [
+          "BR-F-AUDIT-001-01"
+        ],
+        "source_sections": [
+          "3.2 审核与发布"
+        ]
+      },
+      "tags": [
+        "数据隔离",
+        "越权提交",
+        "403",
+        "P1"
+      ],
+      "review": {
+        "status": "pending",
+        "score": null,
+        "issues": []
+      }
+    }
+  ],
+  "coverage": {
+    "total_cases": 12,
+    "positive_cases": 5,
+    "negative_cases": 7,
+    "boundary_cases": 2,
+    "techniques_used": [
+      "state_transition",
+      "decision_table",
+      "error_guessing",
+      "role_matrix",
+      "boundary_value"
+    ],
+    "rules_covered": [
+      "BR-F-AUDIT-001-01",
+      "BR-F-AUDIT-001-02",
+      "BR-F-AUDIT-001-03",
+      "BR-F-AUDIT-001-04"
+    ]
+  },
+  "notes": [
+    "PRD 未定义审核接口错误码与提示文案，本文件按项目既有规范假设：code=2001 非法状态流转（HTTP 409）、code=2002 驳回原因必填/超长（HTTP 400）、code=2003 已发布字段禁改（HTTP 400）、code=40301 无权限（HTTP 403），需与开发确认后回填。",
+    "BR-F-AUDIT-001-01 表述为「非草稿状态不允许提交审核」，但功能描述与来源引用允许「已驳回 → 待审核」再次提交，二者冲突；TC-F-AUDIT-001-003 按已驳回可重新提交设计，TC-F-AUDIT-001-005 验证待审核不可重复提交，建议产品将 01 明确为「仅草稿与已驳回可提交」。",
+    "撤回路径（待审核 → 草稿，Q-006）文档未定义，本文件不设撤回用例，待产品确认后补充。",
+    "管理员是否可代审核（Q-008）未定义，TC-F-AUDIT-001-008 仅验证运营无审核权限，不断言管理员行为。",
+    "重新提交是否保留原券 ID（Q-003）未定义，TC-F-AUDIT-001-003 假设保留 CPN202612070003 且不新建券记录；若改为生成新券 ID 需同步调整断言。",
+    "越权访问他人券的返回码未定义，TC-F-AUDIT-001-012 假设 403/40301 且列表做数据隔离；若安全规范要求以 404 隐藏资源存在性需同步调整。",
+    "TC-F-AUDIT-001-009/010 的 200/201 字驳回原因为按 Unicode 字符数构造的测试串，与前端 0/200 计数器口径一致；若后端按 UTF-8 字节计数（3 字节/汉字）需重新校准边界。",
+    "计数口径：total_cases=12=positive_cases(5)+negative_cases(7)；positive 为 TC-001/002/003/004/009，negative 为 TC-005/006/007/008/010/011/012；boundary_cases=2 为 type=boundary 的子集，与正负计数交叉；另有 type=state 1 条、type=permission 1 条，故按 type 统计为 functional 4、negative 4、boundary 2、state 1、permission 1。"
+  ]
+}

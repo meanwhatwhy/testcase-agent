@@ -1,0 +1,1090 @@
+{
+  "run_id": "RUN-DEMO-20261207-001",
+  "feature_id": "F-COUPON-001",
+  "cases": [
+    {
+      "case_id": "TC-F-COUPON-001-001",
+      "feature_id": "F-COUPON-001",
+      "title": "满减券全字段合法时创建成功并落库为草稿",
+      "type": "functional",
+      "priority": "P0",
+      "technique": "equivalence_partitioning",
+      "automation": "api",
+      "preconditions": [
+        "运营账号 ops_1001 已登录运营后台并绑定运营角色",
+        "当前时间 2026-12-07 21:20:00，账号具备创建权限"
+      ],
+      "test_data": [
+        {
+          "field": "券名称",
+          "value": "双12全场满减券"
+        },
+        {
+          "field": "券类型",
+          "value": "满减券"
+        },
+        {
+          "field": "使用门槛",
+          "value": "100.00"
+        },
+        {
+          "field": "面额",
+          "value": "20.00"
+        },
+        {
+          "field": "有效期开始时间",
+          "value": "2026-12-01 00:00:00"
+        },
+        {
+          "field": "有效期结束时间",
+          "value": "2026-12-31 23:59:59"
+        },
+        {
+          "field": "发放总量",
+          "value": "1000"
+        },
+        {
+          "field": "每人限领",
+          "value": "2"
+        },
+        {
+          "field": "使用说明",
+          "value": "满100元减20元，不与其他优惠叠加"
+        },
+        {
+          "field": "创建人",
+          "value": "ops_1001"
+        }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "以 ops_1001 登录运营后台，进入「优惠券中心 > 券管理 > 创建」",
+          "expected": "创建页加载成功，券类型可选「满减券 / 折扣券」"
+        },
+        {
+          "step": 2,
+          "action": "按 test_data 填写全部字段，点击「保存草稿」，抓取 POST /api/coupon/draft 响应",
+          "expected": "响应 HTTP 200，响应体 code=0，message=\"success\""
+        },
+        {
+          "step": 3,
+          "action": "读取响应体 data 并刷新「我的券」列表",
+          "expected": "data.coupon_id 非空（形如 CPN202612070001），data.status=\"草稿\"，data.amount=20.00，data.threshold=100.00"
+        },
+        {
+          "step": 4,
+          "action": "查询数据库 coupon 表并检查埋点日志",
+          "expected": "coupon 表新增 1 条记录：status=DRAFT、amount=20.00、threshold=100.00、total=1000、per_user_limit=2、creator=ops_1001；埋点 coupon_create 含 coupon_id、coupon_type=满减券、amount=20.00"
+        }
+      ],
+      "expected_result": "接口返回 HTTP 200 且 code=0，data.status=\"草稿\" 且 data.coupon_id 非空；券记录可按创建人 ops_1001 在列表中查到；数据库新增 1 条 status=DRAFT 记录，面额 20.00、门槛 100.00、发放总量 1000、每人限领 2；埋点 coupon_create 上报 coupon_id 与 coupon_type=满减券。",
+      "postconditions": [
+        "优惠券处于「草稿」状态，可编辑、可删除",
+        "埋点 coupon_create 已落库，coupon 表仅新增 1 条记录"
+      ],
+      "traceability": {
+        "rule_ids": [
+          "BR-F-COUPON-001-01",
+          "BR-F-COUPON-001-02",
+          "BR-F-COUPON-001-03",
+          "BR-F-COUPON-001-04"
+        ],
+        "source_sections": [
+          "3.1 优惠券创建"
+        ]
+      },
+      "tags": [
+        "创建",
+        "满减券",
+        "草稿",
+        "冒烟",
+        "P0"
+      ],
+      "review": {
+        "status": "pending",
+        "score": null,
+        "issues": []
+      }
+    },
+    {
+      "case_id": "TC-F-COUPON-001-002",
+      "feature_id": "F-COUPON-001",
+      "title": "折扣券不填最高优惠金额时创建成功且面额字段不校验",
+      "type": "functional",
+      "priority": "P0",
+      "technique": "equivalence_partitioning",
+      "automation": "api",
+      "preconditions": [
+        "运营账号 ops_1002 已登录运营后台并绑定运营角色",
+        "折扣券允许「最高优惠金额」留空表示不限制优惠上限"
+      ],
+      "test_data": [
+        {
+          "field": "券名称",
+          "value": "圣诞美妆9折券"
+        },
+        {
+          "field": "券类型",
+          "value": "折扣券"
+        },
+        {
+          "field": "使用门槛",
+          "value": "200.00"
+        },
+        {
+          "field": "折扣",
+          "value": "9.0"
+        },
+        {
+          "field": "最高优惠金额",
+          "value": "（留空，不提交该字段）"
+        },
+        {
+          "field": "面额",
+          "value": "（留空，不提交该字段）"
+        },
+        {
+          "field": "有效期开始时间",
+          "value": "2026-12-20 00:00:00"
+        },
+        {
+          "field": "有效期结束时间",
+          "value": "2027-01-05 23:59:59"
+        },
+        {
+          "field": "发放总量",
+          "value": "500"
+        },
+        {
+          "field": "每人限领",
+          "value": "1"
+        }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "以 ops_1002 登录后台，进入创建页并选择券类型「折扣券」",
+          "expected": "页面隐藏「面额」输入项，展示「折扣」与「最高优惠金额」输入项，面额无必填星标"
+        },
+        {
+          "step": 2,
+          "action": "按 test_data 填写，最高优惠金额与面额保持为空，点击「保存草稿」",
+          "expected": "请求返回 HTTP 200，code=0，无字段级错误"
+        },
+        {
+          "step": 3,
+          "action": "查看响应体与券详情",
+          "expected": "data.status=\"草稿\"，data.discount=9.0，data.max_discount_amount=null，data.amount=null"
+        }
+      ],
+      "expected_result": "创建成功：HTTP 200、code=0，data.status=\"草稿\"，data.discount=9.0，data.max_discount_amount 为 null 且 data.amount 为 null，页面不出现「面额不能为空」提示；数据库 coupon 表新增 1 条 discount=9.0、amount=NULL、max_discount_amount=NULL、threshold=200.00 的记录。",
+      "postconditions": [
+        "新增一条「草稿」折扣券，折扣 9.0 折，未设最高优惠金额",
+        "券类型创建后不可修改（本用例不涉及修改入口）"
+      ],
+      "traceability": {
+        "rule_ids": [
+          "BR-F-COUPON-001-01",
+          "BR-F-COUPON-001-03",
+          "BR-F-COUPON-001-04"
+        ],
+        "source_sections": [
+          "3.1 优惠券创建"
+        ]
+      },
+      "tags": [
+        "创建",
+        "折扣券",
+        "选填字段",
+        "P0"
+      ],
+      "review": {
+        "status": "pending",
+        "score": null,
+        "issues": []
+      }
+    },
+    {
+      "case_id": "TC-F-COUPON-001-003",
+      "feature_id": "F-COUPON-001",
+      "title": "草稿券修改使用说明后保存成功且状态保持草稿",
+      "type": "functional",
+      "priority": "P1",
+      "technique": "state_transition",
+      "automation": "api",
+      "preconditions": [
+        "已存在 TC-F-COUPON-001-001 创建的券 CPN202612070001，状态为「草稿」，创建人 ops_1001",
+        "ops_1001 已登录运营后台"
+      ],
+      "test_data": [
+        {
+          "field": "券ID",
+          "value": "CPN202612070001"
+        },
+        {
+          "field": "修改字段",
+          "value": "使用说明"
+        },
+        {
+          "field": "使用说明（新值）",
+          "value": "满100减20，每人限领2张，有效期至2026-12-31"
+        },
+        {
+          "field": "使用说明长度",
+          "value": "24"
+        }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "在「我的券」列表打开 CPN202612070001 的编辑页",
+          "expected": "编辑页回显券名称「双12全场满减券」、门槛 100.00、面额 20.00、状态「草稿」"
+        },
+        {
+          "step": 2,
+          "action": "将使用说明改为新值，点击「保存」，抓取 PUT /api/coupon/CPN202612070001 响应",
+          "expected": "响应 HTTP 200，code=0"
+        },
+        {
+          "step": 3,
+          "action": "重新打开券详情并查看列表状态列",
+          "expected": "use_desc=新值，status 仍为「草稿」，amount 仍为 20.00，列表状态列显示「草稿」"
+        }
+      ],
+      "expected_result": "保存成功：HTTP 200、code=0，券详情 use_desc=\"满100减20，每人限领2张，有效期至2026-12-31\"，status 仍为「草稿」，面额 20.00 与门槛 100.00 未被改动；后台操作日志新增 1 条 edit 记录，操作人为 ops_1001。",
+      "postconditions": [
+        "草稿券内容更新，状态仍为「草稿」",
+        "操作日志留存本次编辑记录"
+      ],
+      "traceability": {
+        "rule_ids": [
+          "BR-F-COUPON-001-01",
+          "BR-F-COUPON-001-04"
+        ],
+        "source_sections": [
+          "3.1 优惠券创建"
+        ]
+      },
+      "tags": [
+        "编辑",
+        "草稿",
+        "状态保持",
+        "P1"
+      ],
+      "review": {
+        "status": "pending",
+        "score": null,
+        "issues": []
+      }
+    },
+    {
+      "case_id": "TC-F-COUPON-001-004",
+      "feature_id": "F-COUPON-001",
+      "title": "券名称仅含空格时创建失败并返回必填错误",
+      "type": "negative",
+      "priority": "P0",
+      "technique": "error_guessing",
+      "automation": "api",
+      "preconditions": [
+        "运营账号 ops_1001 已登录运营后台",
+        "券名称为必填项，服务端对首尾空格做 trim 后判空"
+      ],
+      "test_data": [
+        {
+          "field": "券名称（3 个半角空格）",
+          "value": "   "
+        },
+        {
+          "field": "券类型",
+          "value": "满减券"
+        },
+        {
+          "field": "使用门槛",
+          "value": "100.00"
+        },
+        {
+          "field": "面额",
+          "value": "20.00"
+        },
+        {
+          "field": "有效期开始时间",
+          "value": "2026-12-01 00:00:00"
+        },
+        {
+          "field": "有效期结束时间",
+          "value": "2026-12-31 23:59:59"
+        },
+        {
+          "field": "发放总量",
+          "value": "100"
+        },
+        {
+          "field": "每人限领",
+          "value": "1"
+        }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "进入创建页，券名称输入 3 个半角空格「   」，其余字段按 test_data 填写",
+          "expected": "券名称输入框内容为 3 个空格，计数提示显示 3/30，页面未自动过滤空格"
+        },
+        {
+          "step": 2,
+          "action": "点击「保存草稿」，抓取 POST /api/coupon/draft 响应",
+          "expected": "响应 HTTP 400，code=1001"
+        },
+        {
+          "step": 3,
+          "action": "查看响应 errors 与页面提示，并查询 coupon 表",
+          "expected": "errors[0].field=\"name\"、errors[0].message=\"券名称不能为空\"；输入框下方红字展示同一文案；coupon 表无新增记录，列表条数与提交前一致"
+        }
+      ],
+      "expected_result": "创建失败：HTTP 400、code=1001，errors[0].field=\"name\" 且 message=\"券名称不能为空\"（服务端 trim 后判空）；数据库 coupon 表无新增记录，列表条数不变。",
+      "postconditions": [
+        "无券记录产生，草稿列表条数与提交前一致",
+        "创建页保留已填写的其他字段值以便修正"
+      ],
+      "traceability": {
+        "rule_ids": [
+          "BR-F-COUPON-001-01"
+        ],
+        "source_sections": [
+          "3.1 优惠券创建"
+        ]
+      },
+      "tags": [
+        "校验",
+        "必填",
+        "券名称",
+        "P0"
+      ],
+      "review": {
+        "status": "pending",
+        "score": null,
+        "issues": []
+      }
+    },
+    {
+      "case_id": "TC-F-COUPON-001-005",
+      "feature_id": "F-COUPON-001",
+      "title": "券名称含井号等特殊字符时创建失败",
+      "type": "negative",
+      "priority": "P0",
+      "technique": "error_guessing",
+      "automation": "api",
+      "preconditions": [
+        "运营账号 ops_1001 已登录运营后台",
+        "券名称仅允许中英文、数字和空格"
+      ],
+      "test_data": [
+        {
+          "field": "券名称",
+          "value": "双12#满减券"
+        },
+        {
+          "field": "券类型",
+          "value": "满减券"
+        },
+        {
+          "field": "使用门槛",
+          "value": "100.00"
+        },
+        {
+          "field": "面额",
+          "value": "20.00"
+        },
+        {
+          "field": "有效期开始时间",
+          "value": "2026-12-01 00:00:00"
+        },
+        {
+          "field": "有效期结束时间",
+          "value": "2026-12-31 23:59:59"
+        },
+        {
+          "field": "发放总量",
+          "value": "100"
+        },
+        {
+          "field": "每人限领",
+          "value": "1"
+        }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "在券名称输入「双12#满减券」，其余字段按 test_data 填写",
+          "expected": "输入框接受该字符串，未在前端被静默截断"
+        },
+        {
+          "step": 2,
+          "action": "点击「保存草稿」，抓取 POST /api/coupon/draft 响应",
+          "expected": "响应 HTTP 400，code=1002"
+        },
+        {
+          "step": 3,
+          "action": "查看响应 errors 并查询 coupon 表",
+          "expected": "errors[0].field=\"name\"、message=\"券名称仅允许中英文、数字和空格\"；coupon 表无新增记录"
+        }
+      ],
+      "expected_result": "创建失败：HTTP 400、code=1002，errors[0].field=\"name\" 且 message=\"券名称仅允许中英文、数字和空格\"，页面以红字展示该提示；数据库无新增券记录。",
+      "postconditions": [
+        "无券记录产生",
+        "创建页保留输入内容，用户名可修改后重试"
+      ],
+      "traceability": {
+        "rule_ids": [
+          "BR-F-COUPON-001-01"
+        ],
+        "source_sections": [
+          "3.1 优惠券创建"
+        ]
+      },
+      "tags": [
+        "校验",
+        "非法字符",
+        "券名称",
+        "P0"
+      ],
+      "review": {
+        "status": "pending",
+        "score": null,
+        "issues": []
+      }
+    },
+    {
+      "case_id": "TC-F-COUPON-001-006",
+      "feature_id": "F-COUPON-001",
+      "title": "满减券面额大于使用门槛时创建失败",
+      "type": "negative",
+      "priority": "P0",
+      "technique": "decision_table",
+      "automation": "api",
+      "preconditions": [
+        "运营账号 ops_1001 已登录运营后台",
+        "券类型为满减券，面额与门槛同时填写"
+      ],
+      "test_data": [
+        {
+          "field": "券名称",
+          "value": "满100减200测试券"
+        },
+        {
+          "field": "券类型",
+          "value": "满减券"
+        },
+        {
+          "field": "使用门槛",
+          "value": "100.00"
+        },
+        {
+          "field": "面额",
+          "value": "200.00"
+        },
+        {
+          "field": "有效期开始时间",
+          "value": "2026-12-01 00:00:00"
+        },
+        {
+          "field": "有效期结束时间",
+          "value": "2026-12-31 23:59:59"
+        },
+        {
+          "field": "发放总量",
+          "value": "100"
+        },
+        {
+          "field": "每人限领",
+          "value": "1"
+        }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "选择券类型「满减券」，门槛填 100.00、面额填 200.00，其余字段按 test_data 填写",
+          "expected": "两个金额输入框均接受输入，无前端拦截"
+        },
+        {
+          "step": 2,
+          "action": "点击「保存草稿」，抓取 POST /api/coupon/draft 响应",
+          "expected": "响应 HTTP 400，code=1003"
+        },
+        {
+          "step": 3,
+          "action": "查看响应 errors 并查询 coupon 表",
+          "expected": "errors[0].field=\"amount\"、message=\"面额必须小于等于使用门槛\"；coupon 表无新增记录"
+        }
+      ],
+      "expected_result": "创建失败：HTTP 400、code=1003，errors[0].field=\"amount\" 且 message=\"面额必须小于等于使用门槛\"，页面在面额输入框下方展示该提示；数据库无新增券记录，面额 200.00 与门槛 100.00 均未落库。",
+      "postconditions": [
+        "无券记录产生",
+        "已填写的其他字段保留，面额待修改"
+      ],
+      "traceability": {
+        "rule_ids": [
+          "BR-F-COUPON-001-02",
+          "BR-F-COUPON-001-03"
+        ],
+        "source_sections": [
+          "3.1 优惠券创建"
+        ]
+      },
+      "tags": [
+        "校验",
+        "面额门槛关系",
+        "满减券",
+        "P0"
+      ],
+      "review": {
+        "status": "pending",
+        "score": null,
+        "issues": []
+      }
+    },
+    {
+      "case_id": "TC-F-COUPON-001-007",
+      "feature_id": "F-COUPON-001",
+      "title": "使用门槛为100000.01元超上限时创建失败",
+      "type": "boundary",
+      "priority": "P1",
+      "technique": "boundary_value",
+      "automation": "api",
+      "preconditions": [
+        "运营账号 ops_1001 已登录运营后台",
+        "使用门槛合法区间为 0.01–100000 元"
+      ],
+      "test_data": [
+        {
+          "field": "券名称",
+          "value": "超上限门槛券"
+        },
+        {
+          "field": "券类型",
+          "value": "满减券"
+        },
+        {
+          "field": "使用门槛",
+          "value": "100000.01"
+        },
+        {
+          "field": "面额",
+          "value": "20.00"
+        },
+        {
+          "field": "有效期开始时间",
+          "value": "2026-12-01 00:00:00"
+        },
+        {
+          "field": "有效期结束时间",
+          "value": "2026-12-31 23:59:59"
+        },
+        {
+          "field": "发放总量",
+          "value": "100"
+        },
+        {
+          "field": "每人限领",
+          "value": "1"
+        }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "使用门槛输入 100000.01，面额输入 20.00，其余字段按 test_data 填写",
+          "expected": "输入框接受两位小数，未做前端范围拦截"
+        },
+        {
+          "step": 2,
+          "action": "点击「保存草稿」，抓取 POST /api/coupon/draft 响应",
+          "expected": "响应 HTTP 400，code=1004"
+        },
+        {
+          "step": 3,
+          "action": "查看响应 errors 并查询 coupon 表",
+          "expected": "errors[0].field=\"threshold\"、message=\"使用门槛取值范围为 0.01–100000 元，最多两位小数\"；coupon 表无新增记录"
+        }
+      ],
+      "expected_result": "创建失败：HTTP 400、code=1004，errors[0].field=\"threshold\" 且 message=\"使用门槛取值范围为 0.01–100000 元，最多两位小数\"，页面在门槛输入框下方展示该提示；数据库无新增券记录。",
+      "postconditions": [
+        "无券记录产生",
+        "门槛输入框保留 100000.01 供用户修正"
+      ],
+      "traceability": {
+        "rule_ids": [
+          "BR-F-COUPON-001-03"
+        ],
+        "source_sections": [
+          "3.1 优惠券创建"
+        ]
+      },
+      "tags": [
+        "边界值",
+        "门槛上限",
+        "P1"
+      ],
+      "review": {
+        "status": "pending",
+        "score": null,
+        "issues": []
+      }
+    },
+    {
+      "case_id": "TC-F-COUPON-001-008",
+      "feature_id": "F-COUPON-001",
+      "title": "券名称长度30个字符含中英文数字空格时创建成功",
+      "type": "boundary",
+      "priority": "P0",
+      "technique": "boundary_value",
+      "automation": "api",
+      "preconditions": [
+        "运营账号 ops_1001 已登录运营后台",
+        "券名称长度上限为 30 个字符"
+      ],
+      "test_data": [
+        {
+          "field": "券名称",
+          "value": "双12 满减券ABCDEFGHIJKLMNOPQRSTUVW"
+        },
+        {
+          "field": "券名称长度",
+          "value": "30"
+        },
+        {
+          "field": "券类型",
+          "value": "满减券"
+        },
+        {
+          "field": "使用门槛",
+          "value": "100.00"
+        },
+        {
+          "field": "面额",
+          "value": "20.00"
+        },
+        {
+          "field": "有效期开始时间",
+          "value": "2026-12-01 00:00:00"
+        },
+        {
+          "field": "有效期结束时间",
+          "value": "2026-12-31 23:59:59"
+        },
+        {
+          "field": "发放总量",
+          "value": "100"
+        },
+        {
+          "field": "每人限领",
+          "value": "1"
+        }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "在券名称输入 30 个字符（中文、数字、英文与 1 个空格混合），其余字段按 test_data 填写",
+          "expected": "输入框完整接受 30 个字符，计数提示显示 30/30"
+        },
+        {
+          "step": 2,
+          "action": "点击「保存草稿」，抓取 POST /api/coupon/draft 响应",
+          "expected": "响应 HTTP 200，code=0，无 name 字段错误"
+        },
+        {
+          "step": 3,
+          "action": "查看响应体并重新打开券详情",
+          "expected": "data.status=\"草稿\"，券名称与输入完全一致（30 字符，空格保留在「双12」与「满减券」之间）"
+        }
+      ],
+      "expected_result": "创建成功：HTTP 200、code=0，data.status=\"草稿\"，data.title 与输入值「双12 满减券ABCDEFGHIJKLMNOPQRSTUVW」逐字符一致且长度为 30（空格未被 trim），coupon 表 title 字段存储完整 30 字符。",
+      "postconditions": [
+        "新增一条「草稿」券，名称边界值落库正确",
+        "列表与详情展示名称未截断"
+      ],
+      "traceability": {
+        "rule_ids": [
+          "BR-F-COUPON-001-01",
+          "BR-F-COUPON-001-04"
+        ],
+        "source_sections": [
+          "3.1 优惠券创建"
+        ]
+      },
+      "tags": [
+        "边界值",
+        "名称长度30",
+        "P0"
+      ],
+      "review": {
+        "status": "pending",
+        "score": null,
+        "issues": []
+      }
+    },
+    {
+      "case_id": "TC-F-COUPON-001-009",
+      "feature_id": "F-COUPON-001",
+      "title": "券名称长度31个字符超上限时创建失败",
+      "type": "boundary",
+      "priority": "P1",
+      "technique": "boundary_value",
+      "automation": "api",
+      "preconditions": [
+        "运营账号 ops_1001 已登录运营后台",
+        "券名称长度上限为 30 个字符"
+      ],
+      "test_data": [
+        {
+          "field": "券名称",
+          "value": "双12 满减券ABCDEFGHIJKLMNOPQRSTUVWX"
+        },
+        {
+          "field": "券名称长度",
+          "value": "31"
+        },
+        {
+          "field": "券类型",
+          "value": "满减券"
+        },
+        {
+          "field": "使用门槛",
+          "value": "100.00"
+        },
+        {
+          "field": "面额",
+          "value": "20.00"
+        },
+        {
+          "field": "有效期开始时间",
+          "value": "2026-12-01 00:00:00"
+        },
+        {
+          "field": "有效期结束时间",
+          "value": "2026-12-31 23:59:59"
+        },
+        {
+          "field": "发放总量",
+          "value": "100"
+        },
+        {
+          "field": "每人限领",
+          "value": "1"
+        }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "在券名称输入 31 个字符，其余字段按 test_data 填写",
+          "expected": "计数提示显示 31/30 并以红色告警，输入内容未被静默截断为 30"
+        },
+        {
+          "step": 2,
+          "action": "点击「保存草稿」，抓取 POST /api/coupon/draft 响应",
+          "expected": "响应 HTTP 400，code=1005"
+        },
+        {
+          "step": 3,
+          "action": "查看响应 errors 并查询 coupon 表",
+          "expected": "errors[0].field=\"name\"、message=\"券名称长度需为 1–30 个字符\"；coupon 表无新增记录"
+        }
+      ],
+      "expected_result": "创建失败：HTTP 400、code=1005，errors[0].field=\"name\" 且 message=\"券名称长度需为 1–30 个字符\"，页面券名称输入框下方以红字展示该提示，且提交内容仍为 31 字符未被截断；数据库无新增券记录。",
+      "postconditions": [
+        "无券记录产生",
+        "输入内容保留，用户名可缩短后重试"
+      ],
+      "traceability": {
+        "rule_ids": [
+          "BR-F-COUPON-001-01"
+        ],
+        "source_sections": [
+          "3.1 优惠券创建"
+        ]
+      },
+      "tags": [
+        "边界值",
+        "名称长度31",
+        "P1"
+      ],
+      "review": {
+        "status": "pending",
+        "score": null,
+        "issues": []
+      }
+    },
+    {
+      "case_id": "TC-F-COUPON-001-010",
+      "feature_id": "F-COUPON-001",
+      "title": "面额与门槛同为0.01元下限时创建成功",
+      "type": "boundary",
+      "priority": "P1",
+      "technique": "boundary_value",
+      "automation": "api",
+      "preconditions": [
+        "运营账号 ops_1001 已登录运营后台",
+        "面额合法区间 0.01–10000 元，门槛合法区间 0.01–100000 元，面额须 ≤ 门槛"
+      ],
+      "test_data": [
+        {
+          "field": "券名称",
+          "value": "一分钱满减券"
+        },
+        {
+          "field": "券类型",
+          "value": "满减券"
+        },
+        {
+          "field": "使用门槛",
+          "value": "0.01"
+        },
+        {
+          "field": "面额",
+          "value": "0.01"
+        },
+        {
+          "field": "有效期开始时间",
+          "value": "2026-12-01 00:00:00"
+        },
+        {
+          "field": "有效期结束时间",
+          "value": "2026-12-31 23:59:59"
+        },
+        {
+          "field": "发放总量",
+          "value": "1"
+        },
+        {
+          "field": "每人限领",
+          "value": "1"
+        }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "门槛与面额均输入 0.01，发放总量与每人限领均输入 1，其余字段按 test_data 填写",
+          "expected": "输入框接受 0.01（两位小数），无前置校验报错"
+        },
+        {
+          "step": 2,
+          "action": "点击「保存草稿」，抓取 POST /api/coupon/draft 响应",
+          "expected": "响应 HTTP 200，code=0"
+        },
+        {
+          "step": 3,
+          "action": "查看响应体并核对数据库金额字段精度",
+          "expected": "data.status=\"草稿\"，data.amount=\"0.01\"，data.threshold=\"0.01\"；DB 中 amount=0.01、threshold=0.01 未丢失精度"
+        }
+      ],
+      "expected_result": "创建成功：HTTP 200、code=0，data.status=\"草稿\"，data.amount 与 data.threshold 均为 0.01（等值满足「面额 ≤ 门槛」），database 中 amount=0.01、threshold=0.01 且两位小数精度未丢失。",
+      "postconditions": [
+        "新增一条「草稿」券，金额下限值落库正确",
+        "无溢出或四舍五入偏差"
+      ],
+      "traceability": {
+        "rule_ids": [
+          "BR-F-COUPON-001-02",
+          "BR-F-COUPON-001-03",
+          "BR-F-COUPON-001-04"
+        ],
+        "source_sections": [
+          "3.1 优惠券创建"
+        ]
+      },
+      "tags": [
+        "边界值",
+        "金额下限",
+        "等值校验",
+        "P1"
+      ],
+      "review": {
+        "status": "pending",
+        "score": null,
+        "issues": []
+      }
+    },
+    {
+      "case_id": "TC-F-COUPON-001-011",
+      "feature_id": "F-COUPON-001",
+      "title": "草稿券删除成功后列表不再展示且详情不可访问",
+      "type": "state",
+      "priority": "P1",
+      "technique": "state_transition",
+      "automation": "api",
+      "preconditions": [
+        "已存在 ops_1001 创建的草稿券 CPN202612070002",
+        "ops_1001 已登录运营后台"
+      ],
+      "test_data": [
+        {
+          "field": "券ID",
+          "value": "CPN202612070002"
+        },
+        {
+          "field": "当前状态",
+          "value": "草稿"
+        },
+        {
+          "field": "券名称",
+          "value": "待删除草稿券"
+        },
+        {
+          "field": "删除确认弹窗文案",
+          "value": "确认删除该草稿券吗？"
+        },
+        {
+          "field": "操作人",
+          "value": "ops_1001"
+        }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "在「我的券」列表定位 CPN202612070002（状态「草稿」），点击「删除」",
+          "expected": "弹出二次确认框，文案为「确认删除该草稿券吗？」"
+        },
+        {
+          "step": 2,
+          "action": "点击「确认」，抓取 DELETE /api/coupon/CPN202612070002 响应",
+          "expected": "响应 HTTP 200，code=0，message=\"删除成功\""
+        },
+        {
+          "step": 3,
+          "action": "刷新列表并直接访问该券详情 URL",
+          "expected": "列表中不再出现 CPN202612070002；详情接口返回 HTTP 404，code=40401，message=\"优惠券不存在或已删除\""
+        },
+        {
+          "step": 4,
+          "action": "查询数据库并检查操作日志",
+          "expected": "coupon 表该记录 is_deleted=1（逻辑删除），操作日志新增 delete 记录，操作人 ops_1001"
+        }
+      ],
+      "expected_result": "删除成功：HTTP 200、code=0，列表刷新后不再展示 CPN202612070002，券详情接口返回 HTTP 404、code=40401 且 message=\"优惠券不存在或已删除\"，数据库该记录 is_deleted=1，操作日志记录 delete、操作人 ops_1001。",
+      "postconditions": [
+        "草稿券逻辑删除，不可再编辑或查看",
+        "操作日志留存删除记录"
+      ],
+      "traceability": {
+        "rule_ids": [
+          "BR-F-COUPON-001-04"
+        ],
+        "source_sections": [
+          "3.1 优惠券创建"
+        ]
+      },
+      "tags": [
+        "状态流转",
+        "草稿删除",
+        "逻辑删除",
+        "P1"
+      ],
+      "review": {
+        "status": "pending",
+        "score": null,
+        "issues": []
+      }
+    },
+    {
+      "case_id": "TC-F-COUPON-001-012",
+      "feature_id": "F-COUPON-001",
+      "title": "待审核券执行删除被拒绝且状态保持不变",
+      "type": "state",
+      "priority": "P0",
+      "technique": "state_transition",
+      "automation": "api",
+      "preconditions": [
+        "已存在 ops_1001 创建并已提交审核的券 CPN202612070003，状态「待审核」",
+        "ops_1001 已登录运营后台且具备运营角色"
+      ],
+      "test_data": [
+        {
+          "field": "券ID",
+          "value": "CPN202612070003"
+        },
+        {
+          "field": "当前状态",
+          "value": "待审核"
+        },
+        {
+          "field": "券名称",
+          "value": "已提交审核不可删除券"
+        },
+        {
+          "field": "删除接口",
+          "value": "DELETE /api/coupon/CPN202612070003"
+        },
+        {
+          "field": "操作人",
+          "value": "ops_1001"
+        }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "在列表定位 CPN202612070003，观察「删除」按钮状态",
+          "expected": "「删除」按钮置灰不可点击，hover 提示「已提交审核或已发布的优惠券不可删除」"
+        },
+        {
+          "step": 2,
+          "action": "绕过页面直接调用 DELETE /api/coupon/CPN202612070003",
+          "expected": "响应 HTTP 403，code=40301，message=\"当前状态不允许删除优惠券\""
+        },
+        {
+          "step": 3,
+          "action": "刷新列表并查询券详情与数据库",
+          "expected": "券仍在列表且状态为「待审核」；coupon 表该记录 status=PENDING_AUDIT、is_deleted=0 未被修改"
+        }
+      ],
+      "expected_result": "删除被拒绝：页面「删除」按钮置灰并提示「已提交审核或已发布的优惠券不可删除」；直接调用接口返回 HTTP 403、code=40301、message=\"当前状态不允许删除优惠券\"；券状态仍为「待审核」，数据库 is_deleted=0，记录条数不变。",
+      "postconditions": [
+        "券保持「待审核」状态，等待审核员处理",
+        "无删除日志产生，仅记录一次被拒绝的操作尝试"
+      ],
+      "traceability": {
+        "rule_ids": [
+          "BR-F-COUPON-001-04"
+        ],
+        "source_sections": [
+          "3.1 优惠券创建"
+        ]
+      },
+      "tags": [
+        "状态流转",
+        "禁止删除",
+        "待审核",
+        "P0"
+      ],
+      "review": {
+        "status": "pending",
+        "score": null,
+        "issues": []
+      }
+    }
+  ],
+  "coverage": {
+    "total_cases": 12,
+    "positive_cases": 6,
+    "negative_cases": 6,
+    "boundary_cases": 4,
+    "techniques_used": [
+      "equivalence_partitioning",
+      "boundary_value",
+      "decision_table",
+      "state_transition",
+      "error_guessing"
+    ],
+    "rules_covered": [
+      "BR-F-COUPON-001-01",
+      "BR-F-COUPON-001-02",
+      "BR-F-COUPON-001-03",
+      "BR-F-COUPON-001-04"
+    ]
+  },
+  "notes": [
+    "PRD 未定义字段级错误码与提示文案，用例中的 code=1001~1005、40301、40401 及文案为按项目既有规范假设，需与开发确认后回填。",
+    "折扣券「最高优惠金额」与「使用门槛」的大小关系未定义（Q-007），TC-F-COUPON-001-002 仅验证留空不限制，不断言两者大小关系。",
+    "券名称是否全局唯一未定义（Q-007），TC-F-COUPON-001-001/002 不校验重名，待产品确认后补充同名用例。",
+    "「已提交审核/已发布不可删除」的错误码与前端置灰策略未定义，TC-F-COUPON-001-012 采用 403/40301 与按钮置灰的假设。",
+    "positive_cases=6（期望成功的 001、002、003、008、010、011），negative_cases=6（期望失败的 004、005、006、007、009、012）；boundary_cases=4 为 type=boundary 的子集，与正负计数存在交叉，三类计数之和仅 total 与正负两类一致。"
+  ]
+}

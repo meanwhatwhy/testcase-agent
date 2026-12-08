@@ -1,0 +1,692 @@
+{
+  "run_id": "RUN-DEMO-20261207-001",
+  "feature_id": "F-CLAIM-001",
+  "cases": [
+    {
+      "case_id": "TC-F-CLAIM-001-001",
+      "feature_id": "F-CLAIM-001",
+      "title": "满减券首次领取成功且库存由100扣减为99、生成未使用用户券",
+      "type": "functional",
+      "priority": "P0",
+      "technique": "equivalence_partitioning",
+      "automation": "api",
+      "preconditions": [
+        "用户 U10001 已登录用户端 App，持有有效 token TKN-U10001-20261207",
+        "券 CPN202612070001「双12全场满减券」状态为「已发布」，有效期 2026-12-01 00:00:00 至 2026-12-31 23:59:59",
+        "券发放总量 1000，当前剩余库存 100，每人限领 2 张，用户 U10001 已领取 0 张",
+        "当前时间 2026-12-07 21:30:00，处于券有效期内"
+      ],
+      "test_data": [
+        { "field": "券ID", "value": "CPN202612070001" },
+        { "field": "券名称", "value": "双12全场满减券" },
+        { "field": "用户ID", "value": "U10001" },
+        { "field": "登录token", "value": "TKN-U10001-20261207" },
+        { "field": "请求体", "value": "{\"coupon_id\":\"CPN202612070001\"}" },
+        { "field": "领取前库存", "value": "100" },
+        { "field": "每人限领", "value": "2" },
+        { "field": "用户已领张数", "value": "0" },
+        { "field": "请求时间", "value": "2026-12-07 21:30:00" }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "以 U10001 登录用户端 App，进入「优惠券中心 > 领券中心」，检索 CPN202612070001",
+          "expected": "券卡片展示名称「双12全场满减券」、面额 20.00、门槛 100.00，按钮文案为「立即领取」且可点击，剩余库存显示 100"
+        },
+        {
+          "step": 2,
+          "action": "点击「立即领取」，抓取 POST /api/coupon/claim 请求，Header 携带 Authorization: Bearer TKN-U10001-20261207，请求体 {\"coupon_id\":\"CPN202612070001\"}",
+          "expected": "响应 HTTP 200，响应体 code=0、message=\"success\"，data.user_coupon_id 非空（形如 UC2026120700001），data.status=\"未使用\""
+        },
+        {
+          "step": 3,
+          "action": "返回并刷新「我的券 > 未使用」列表",
+          "expected": "列表新增 1 张「双12全场满减券」，状态列显示「未使用」，有效期显示 2026-12-01 00:00:00 ~ 2026-12-31 23:59:59，按钮文案变为「去使用」"
+        },
+        {
+          "step": 4,
+          "action": "查询 coupon 表 stock 字段、user_coupon 表及埋点日志",
+          "expected": "coupon.stock=99；user_coupon 新增 1 条记录：user_id=U10001、coupon_id=CPN202612070001、status=UNUSED、user_coupon_id=UC2026120700001；埋点 coupon_claim_success 上报 coupon_id=CPN202612070001、user_id=U10001"
+        }
+      ],
+      "expected_result": "领取接口返回 HTTP 200 且 code=0、data.status=\"未使用\"、data.user_coupon_id 非空；「我的券」新增 1 张状态为「未使用」的满减券；数据库 coupon.stock 由 100 变为 99，user_coupon 仅新增 1 条 user_id=U10001 的记录；埋点 coupon_claim_success 上报 coupon_id 与 user_id。",
+      "postconditions": [
+        "用户 U10001 持有 1 张「双12全场满减券」，状态未使用，可进入下单页抵扣",
+        "券 CPN202612070001 库存为 99，每人限领剩余 1 张"
+      ],
+      "traceability": {
+        "rule_ids": ["BR-F-CLAIM-001-03"],
+        "source_sections": ["3.3 用户领取"]
+      },
+      "tags": ["领取", "满减券", "库存扣减", "未使用", "冒烟", "P0"],
+      "review": { "status": "pending", "score": null, "issues": [] }
+    },
+    {
+      "case_id": "TC-F-CLAIM-001-002",
+      "feature_id": "F-CLAIM-001",
+      "title": "折扣券领取成功并收到含券名、折扣与有效期的站内信",
+      "type": "functional",
+      "priority": "P0",
+      "technique": "scenario",
+      "automation": "api",
+      "preconditions": [
+        "用户 U10002 已登录用户端 App，持有有效 token TKN-U10002-20261211",
+        "券 CPN202612070002「双12服饰9折券」状态为「已发布」，折扣 9.0 折、门槛 200.00，有效期 2026-12-10 00:00:00 至 2026-12-20 23:59:59",
+        "券剩余库存 50，每人限领 1 张，用户 U10002 已领取 0 张",
+        "站内信服务可用，当前时间 2026-12-11 10:00:00"
+      ],
+      "test_data": [
+        { "field": "券ID", "value": "CPN202612070002" },
+        { "field": "券名称", "value": "双12服饰9折券" },
+        { "field": "券类型", "value": "折扣券" },
+        { "field": "折扣", "value": "9.0折" },
+        { "field": "使用门槛", "value": "200.00" },
+        { "field": "用户ID", "value": "U10002" },
+        { "field": "登录token", "value": "TKN-U10002-20261211" },
+        { "field": "请求体", "value": "{\"coupon_id\":\"CPN202612070002\"}" },
+        { "field": "领取前库存", "value": "50" },
+        { "field": "请求时间", "value": "2026-12-11 10:00:00" }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "以 U10002 登录用户端，进入「领券中心」点击 CPN202612070002 的「立即领取」按钮",
+          "expected": "响应 HTTP 200，code=0，data.status=\"未使用\"，data.user_coupon_id 非空"
+        },
+        {
+          "step": 2,
+          "action": "查询 coupon 表 stock 与 user_coupon 表落库结果",
+          "expected": "coupon.stock=49；user_coupon 新增 1 条：user_id=U10002、coupon_id=CPN202612070002、status=UNUSED"
+        },
+        {
+          "step": 3,
+          "action": "打开「消息 > 站内信」列表，查看 2026-12-11 10:00:00 之后的最新一条通知",
+          "expected": "新增 1 条站内信，标题为「优惠券到账通知」，正文包含「双12服饰9折券」「9.0折」「2026-12-10 00:00:00 ~ 2026-12-20 23:59:59」三个要素，且仅 1 条"
+        },
+        {
+          "step": 4,
+          "action": "在「我的券 > 未使用」中核对券详情",
+          "expected": "券类型显示「折扣券」，折扣显示 9.0 折，门槛 200.00，有效期与站内信文案一致"
+        }
+      ],
+      "expected_result": "领取接口返回 HTTP 200 且 code=0、data.status=\"未使用\"；coupon.stock 由 50 变为 49 且 user_coupon 新增 1 条 U10002 记录；用户收到 1 条标题为「优惠券到账通知」的站内信，正文同时包含券名称「双12服饰9折券」、折扣「9.0折」与有效期「2026-12-10 00:00:00 ~ 2026-12-20 23:59:59」。",
+      "postconditions": [
+        "用户 U10002 持有 1 张未使用折扣券，且已达每人限领 1 张上限",
+        "站内信表新增 1 条通知记录，券库存为 49"
+      ],
+      "traceability": {
+        "rule_ids": ["BR-F-CLAIM-001-03"],
+        "source_sections": ["3.3 用户领取"]
+      },
+      "tags": ["领取", "折扣券", "站内信", "消息通知", "P0"],
+      "review": { "status": "pending", "score": null, "issues": [] }
+    },
+    {
+      "case_id": "TC-F-CLAIM-001-003",
+      "feature_id": "F-CLAIM-001",
+      "title": "站内信发送失败时领取仍成功且库存已扣减1、用户券已生成",
+      "type": "functional",
+      "priority": "P1",
+      "technique": "error_guessing",
+      "automation": "api",
+      "preconditions": [
+        "用户 U10003 已登录用户端 App，持有有效 token TKN-U10003-20261212",
+        "券 CPN202612070003「圣诞满100减15券」状态为「已发布」，剩余库存 100，每人限领 2，U10003 已领 0 张",
+        "消息中心已注入故障：POST /api/message/send 固定返回 HTTP 500、body {\"code\":5000}",
+        "当前时间 2026-12-12 09:15:00，处于券有效期内"
+      ],
+      "test_data": [
+        { "field": "券ID", "value": "CPN202612070003" },
+        { "field": "券名称", "value": "圣诞满100减15券" },
+        { "field": "用户ID", "value": "U10003" },
+        { "field": "登录token", "value": "TKN-U10003-20261212" },
+        { "field": "请求体", "value": "{\"coupon_id\":\"CPN202612070003\"}" },
+        { "field": "消息中心故障码", "value": "HTTP 500 / code=5000" },
+        { "field": "领取前库存", "value": "100" },
+        { "field": "请求时间", "value": "2026-12-12 09:15:00" }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "确认消息中心故障已生效：直接调用 POST /api/message/send 发送测试消息",
+          "expected": "返回 HTTP 500，响应体 code=5000，确认故障注入成功"
+        },
+        {
+          "step": 2,
+          "action": "以 U10003 登录用户端，点击 CPN202612070003 的「立即领取」，抓取 POST /api/coupon/claim 响应",
+          "expected": "响应 HTTP 200（非 5xx），code=0，message=\"success\"，data.status=\"未使用\"，data.user_coupon_id 非空"
+        },
+        {
+          "step": 3,
+          "action": "查询 coupon.stock、user_coupon 表与站内信表 user_id=U10003 的记录数",
+          "expected": "coupon.stock=99；user_coupon 新增 1 条 user_id=U10003、coupon_id=CPN202612070003、status=UNUSED；站内信表中 user_id=U10003 的记录数为 0"
+        },
+        {
+          "step": 4,
+          "action": "查看消息中心故障告警与埋点日志",
+          "expected": "存在 1 条消息发送失败告警（含 coupon_id=CPN202612070003、user_id=U10003）；埋点 coupon_claim_success 已上报 1 次，不出现 coupon_claim_fail"
+        }
+      ],
+      "expected_result": "站内信发送失败不影响领取结果：领取接口返回 HTTP 200 且 code=0、data.status=\"未使用\"；coupon.stock 由 100 减为 99，user_coupon 新增 1 条「未使用」记录；站内信表 U10003 记录数为 0；接口未返回 5xx，埋点 coupon_claim_success 正常上报。",
+      "postconditions": [
+        "用户 U10003 持有 1 张未使用的「圣诞满100减15券」",
+        "站内信未送达，消息中心留有 1 条发送失败告警"
+      ],
+      "traceability": {
+        "rule_ids": ["BR-F-CLAIM-001-03"],
+        "source_sections": ["3.3 用户领取"]
+      },
+      "tags": ["领取", "站内信失败", "降级", "异常场景", "P1"],
+      "review": { "status": "pending", "score": null, "issues": [] }
+    },
+    {
+      "case_id": "TC-F-CLAIM-001-004",
+      "feature_id": "F-CLAIM-001",
+      "title": "未到开始时间的券领取被拒绝并返回3001且库存保持100",
+      "type": "negative",
+      "priority": "P0",
+      "technique": "decision_table",
+      "automation": "api",
+      "preconditions": [
+        "用户 U10004 已登录用户端 App，持有有效 token TKN-U10004-20261207",
+        "券 CPN202612070004「双12预热券」状态为「已发布」，有效期开始 2026-12-15 00:00:00、结束 2026-12-25 23:59:59",
+        "券剩余库存 100，每人限领 2 张，用户 U10004 已领取 0 张",
+        "当前时间 2026-12-07 21:40:00，尚未到达有效期开始时间"
+      ],
+      "test_data": [
+        { "field": "券ID", "value": "CPN202612070004" },
+        { "field": "券名称", "value": "双12预热券" },
+        { "field": "用户ID", "value": "U10004" },
+        { "field": "登录token", "value": "TKN-U10004-20261207" },
+        { "field": "有效期开始时间", "value": "2026-12-15 00:00:00" },
+        { "field": "当前时间", "value": "2026-12-07 21:40:00" },
+        { "field": "请求体", "value": "{\"coupon_id\":\"CPN202612070004\"}" },
+        { "field": "领取前库存", "value": "100" }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "以 U10004 登录用户端，进入「领券中心」查看 CPN202612070004 卡片",
+          "expected": "券卡片按钮文案为「未开始」且置灰不可点击，卡片展示倒计时「距开始 7 天」"
+        },
+        {
+          "step": 2,
+          "action": "绕过前端直接调用 POST /api/coupon/claim，Body {\"coupon_id\":\"CPN202612070004\"}，Header 携带 Bearer TKN-U10004-20261207",
+          "expected": "响应 HTTP 409，响应体 code=3001，message=\"优惠券未开始，暂不可领取\"，data 为空"
+        },
+        {
+          "step": 3,
+          "action": "查询 coupon.stock、user_coupon 表 user_id=U10004 记录数及埋点",
+          "expected": "coupon.stock=100（未扣减）；user_coupon 中 U10004 对 CPN202612070004 的记录数为 0；埋点 coupon_claim_fail 上报 fail_reason=NOT_STARTED、coupon_id、user_id"
+        }
+      ],
+      "expected_result": "领取被拒绝：HTTP 409 且 code=3001、message=\"优惠券未开始，暂不可领取\"；前端按钮为「未开始」置灰；coupon.stock 保持 100 未扣减，user_coupon 未生成任何记录；埋点 coupon_claim_fail 记录 fail_reason=NOT_STARTED。",
+      "postconditions": [
+        "券库存仍为 100，无用户券记录产生",
+        "用户 U10004 的领取次数未消耗"
+      ],
+      "traceability": {
+        "rule_ids": ["BR-F-CLAIM-001-01"],
+        "source_sections": ["3.3 用户领取"]
+      },
+      "tags": ["领取失败", "未开始", "状态校验", "库存不扣减", "P0"],
+      "review": { "status": "pending", "score": null, "issues": [] }
+    },
+    {
+      "case_id": "TC-F-CLAIM-001-005",
+      "feature_id": "F-CLAIM-001",
+      "title": "已结束券领取被拒绝并返回3002且历史库存不被扣减",
+      "type": "negative",
+      "priority": "P0",
+      "technique": "state_transition",
+      "automation": "api",
+      "preconditions": [
+        "用户 U10005 已登录用户端 App，持有有效 token TKN-U10005-20261207",
+        "券 CPN202612070005「双11返场券」状态为「已结束」，有效期结束时间 2026-11-30 23:59:59，由到期自动流转为已结束",
+        "券剩余库存 30，每人限领 2 张，用户 U10005 已领取 0 张",
+        "当前时间 2026-12-07 21:45:00，已超过有效期结束时间"
+      ],
+      "test_data": [
+        { "field": "券ID", "value": "CPN202612070005" },
+        { "field": "券名称", "value": "双11返场券" },
+        { "field": "券状态", "value": "已结束" },
+        { "field": "有效期结束时间", "value": "2026-11-30 23:59:59" },
+        { "field": "当前时间", "value": "2026-12-07 21:45:00" },
+        { "field": "用户ID", "value": "U10005" },
+        { "field": "登录token", "value": "TKN-U10005-20261207" },
+        { "field": "请求体", "value": "{\"coupon_id\":\"CPN202612070005\"}" },
+        { "field": "领取前库存", "value": "30" }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "以 U10005 登录用户端，在「领券中心」按券 ID 检索 CPN202612070005",
+          "expected": "列表不展示该券，或展示时按钮为「已结束」且置灰，无「立即领取」入口"
+        },
+        {
+          "step": 2,
+          "action": "直接调用 POST /api/coupon/claim，Body {\"coupon_id\":\"CPN202612070005\"}，Header 携带 Bearer TKN-U10005-20261207",
+          "expected": "响应 HTTP 409，code=3002，message=\"优惠券已结束，不可领取\"，data 为空"
+        },
+        {
+          "step": 3,
+          "action": "查询 coupon 表 status 与 stock、user_coupon 记录数、埋点",
+          "expected": "coupon.status=ENDED、coupon.stock=30；user_coupon 中 CPN202612070005 新增记录数 0；埋点 coupon_claim_fail 上报 fail_reason=ENDED"
+        }
+      ],
+      "expected_result": "领取被拒绝：HTTP 409 且 code=3002、message=\"优惠券已结束，不可领取\"；列表无可用领取入口；coupon.status 保持 ENDED、coupon.stock 保持 30，user_coupon 未新增记录；埋点 coupon_claim_fail 上报 fail_reason=ENDED。",
+      "postconditions": [
+        "已结束券不可恢复，库存 30 作为历史数据保留且不被扣减",
+        "用户 U10005 未获得任何用户券"
+      ],
+      "traceability": {
+        "rule_ids": ["BR-F-CLAIM-001-01"],
+        "source_sections": ["3.3 用户领取"]
+      },
+      "tags": ["领取失败", "已结束", "终态", "状态流转", "P0"],
+      "review": { "status": "pending", "score": null, "issues": [] }
+    },
+    {
+      "case_id": "TC-F-CLAIM-001-006",
+      "feature_id": "F-CLAIM-001",
+      "title": "管理员暂停的券领取被拒绝并返回3003且用户券不生成",
+      "type": "negative",
+      "priority": "P0",
+      "technique": "decision_table",
+      "automation": "api",
+      "preconditions": [
+        "用户 U10006 已登录用户端 App，持有有效 token TKN-U10006-20261207",
+        "券 CPN202612070006「双12母婴满减券」原为「已发布」，2026-12-06 18:00:00 被管理员 admin_3001 暂停，当前状态「暂停」",
+        "券有效期为 2026-12-01 00:00:00 至 2026-12-31 23:59:59，剩余库存 10，每人限领 2，用户 U10006 已领取 0 张",
+        "当前时间 2026-12-07 21:50:00，处于券有效期内但券被暂停"
+      ],
+      "test_data": [
+        { "field": "券ID", "value": "CPN202612070006" },
+        { "field": "券名称", "value": "双12母婴满减券" },
+        { "field": "券状态", "value": "暂停" },
+        { "field": "暂停操作人", "value": "admin_3001" },
+        { "field": "暂停时间", "value": "2026-12-06 18:00:00" },
+        { "field": "用户ID", "value": "U10006" },
+        { "field": "登录token", "value": "TKN-U10006-20261207" },
+        { "field": "请求体", "value": "{\"coupon_id\":\"CPN202612070006\"}" },
+        { "field": "领取前库存", "value": "10" },
+        { "field": "请求时间", "value": "2026-12-07 21:50:00" }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "以 U10006 登录用户端，查看「领券中心」中 CPN202612070006 的卡片状态",
+          "expected": "卡片展示「已暂停」标签，按钮为「不可领取」且置灰，点击无请求发出"
+        },
+        {
+          "step": 2,
+          "action": "直接调用 POST /api/coupon/claim，Body {\"coupon_id\":\"CPN202612070006\"}，Header 携带 Bearer TKN-U10006-20261207",
+          "expected": "响应 HTTP 409，code=3003，message=\"优惠券已暂停，不可领取\"，data 为空"
+        },
+        {
+          "step": 3,
+          "action": "查询 coupon.stock、user_coupon 表与埋点日志",
+          "expected": "coupon.stock=10 未扣减；user_coupon 中 U10006 记录数为 0；埋点 coupon_claim_fail 上报 fail_reason=PAUSED、coupon_id=CPN202612070006"
+        },
+        {
+          "step": 4,
+          "action": "退出并重新登录后再次进入「领券中心」刷新页面，确认券状态未被领取动作改变",
+          "expected": "CPN202612070006 仍显示「已暂停」标签，按钮仍为「不可领取」置灰，coupon.stock 仍为 10"
+        }
+      ],
+      "expected_result": "暂停状态下领取被拒绝：HTTP 409 且 code=3003、message=\"优惠券已暂停，不可领取\"；前端按钮为「不可领取」置灰；coupon.stock 保持 10 且刷新后状态仍为「暂停」，user_coupon 未生成任何记录；埋点 coupon_claim_fail 上报 fail_reason=PAUSED、coupon_id=CPN202612070006。",
+      "postconditions": [
+        "暂停期间用户 U10006 未持有该券，领取次数未消耗",
+        "券库存 10 保留，恢复为已发布由管理员操作（本功能点外）覆盖"
+      ],
+      "traceability": {
+        "rule_ids": ["BR-F-CLAIM-001-01"],
+        "source_sections": ["3.3 用户领取"]
+      },
+      "tags": ["领取失败", "暂停", "管理员操作", "恢复后可领", "P0"],
+      "review": { "status": "pending", "score": null, "issues": [] }
+    },
+    {
+      "case_id": "TC-F-CLAIM-001-007",
+      "feature_id": "F-CLAIM-001",
+      "title": "库存恰为0时领取被拒绝并返回3004且库存不为负",
+      "type": "boundary",
+      "priority": "P0",
+      "technique": "boundary_value",
+      "automation": "api",
+      "preconditions": [
+        "用户 U10007 已登录用户端 App，持有有效 token TKN-U10007-20261213",
+        "券 CPN202612070007「限量1000张满减券」状态为「已发布」，发放总量 1000，已领取 1000，当前剩余库存 0",
+        "每人限领 2 张，用户 U10007 已领取 0 张（限领额度未用尽，仅库存为 0）",
+        "当前时间 2026-12-13 12:00:00，处于券有效期内"
+      ],
+      "test_data": [
+        { "field": "券ID", "value": "CPN202612070007" },
+        { "field": "券名称", "value": "限量1000张满减券" },
+        { "field": "发放总量", "value": "1000" },
+        { "field": "已领取数量", "value": "1000" },
+        { "field": "剩余库存", "value": "0" },
+        { "field": "每人限领", "value": "2" },
+        { "field": "用户ID", "value": "U10007" },
+        { "field": "登录token", "value": "TKN-U10007-20261213" },
+        { "field": "请求体", "value": "{\"coupon_id\":\"CPN202612070007\"}" },
+        { "field": "请求时间", "value": "2026-12-13 12:00:00" }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "以 U10007 登录用户端，查看「领券中心」CPN202612070007 卡片",
+          "expected": "卡片按钮文案为「已领完」且置灰不可点击，剩余库存显示 0"
+        },
+        {
+          "step": 2,
+          "action": "直接调用 POST /api/coupon/claim，Body {\"coupon_id\":\"CPN202612070007\"}，Header 携带 Bearer TKN-U10007-20261213",
+          "expected": "响应 HTTP 409，code=3004，message=\"优惠券已领完\"，data 为空"
+        },
+        {
+          "step": 3,
+          "action": "查询 coupon.stock、user_coupon 表 user_id=U10007 记录数及埋点",
+          "expected": "coupon.stock=0（不出现 -1 或负数）；user_coupon 中 U10007 记录数为 0；埋点 coupon_claim_fail 上报 fail_reason=OUT_OF_STOCK"
+        },
+        {
+          "step": 4,
+          "action": "并发以 20 个不同用户（U20001~U20020）同时调用该券领取接口，统计成功数",
+          "expected": "成功响应数为 0，coupon.stock 查询结果恒为 0，数据库无负库存记录"
+        }
+      ],
+      "expected_result": "库存为 0 时领取被拒绝：HTTP 409 且 code=3004、message=\"优惠券已领完\"；前端按钮为「已领完」置灰；coupon.stock 保持 0 且任何并发请求都未使其变为负数，user_coupon 未新增记录；埋点 coupon_claim_fail 上报 fail_reason=OUT_OF_STOCK。",
+      "postconditions": [
+        "券库存维持 0，未产生超卖",
+        "20 个并发用户名下均无该券记录"
+      ],
+      "traceability": {
+        "rule_ids": ["BR-F-CLAIM-001-02"],
+        "source_sections": ["3.3 用户领取", "4 非功能需求"]
+      },
+      "tags": ["领取失败", "库存为0", "边界值", "不超卖", "P0"],
+      "review": { "status": "pending", "score": null, "issues": [] }
+    },
+    {
+      "case_id": "TC-F-CLAIM-001-008",
+      "feature_id": "F-CLAIM-001",
+      "title": "库存仅剩1张时领取成功且库存归0后其他用户领取失败",
+      "type": "boundary",
+      "priority": "P0",
+      "technique": "boundary_value",
+      "automation": "api",
+      "preconditions": [
+        "用户 U10008 与 U10009 均已登录用户端 App，token 分别为 TKN-U10008-20261214、TKN-U10009-20261214",
+        "券 CPN202612070008「秒杀满99减10券」状态为「已发布」，发放总量 1000，已领取 999，剩余库存 1",
+        "每人限领 1 张，U10008 与 U10009 均已领取 0 张",
+        "当前时间 2026-12-14 08:00:00，处于券有效期内"
+      ],
+      "test_data": [
+        { "field": "券ID", "value": "CPN202612070008" },
+        { "field": "券名称", "value": "秒杀满99减10券" },
+        { "field": "发放总量", "value": "1000" },
+        { "field": "已领取数量", "value": "999" },
+        { "field": "剩余库存", "value": "1" },
+        { "field": "每人限领", "value": "1" },
+        { "field": "用户ID-1", "value": "U10008" },
+        { "field": "token-1", "value": "TKN-U10008-20261214" },
+        { "field": "用户ID-2", "value": "U10009" },
+        { "field": "token-2", "value": "TKN-U10009-20261214" },
+        { "field": "请求体", "value": "{\"coupon_id\":\"CPN202612070008\"}" },
+        { "field": "请求时间", "value": "2026-12-14 08:00:00" }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "以 U10008 调用 POST /api/coupon/claim，Body {\"coupon_id\":\"CPN202612070008\"}，Header 携带 Bearer TKN-U10008-20261214",
+          "expected": "响应 HTTP 200，code=0，message=\"success\"，data.status=\"未使用\"，data.user_coupon_id 非空"
+        },
+        {
+          "step": 2,
+          "action": "查询 coupon.stock 与 user_coupon 表落库结果",
+          "expected": "coupon.stock=0；user_coupon 新增 1 条 user_id=U10008、status=UNUSED 记录；已领取数量为 1000，等于发放总量"
+        },
+        {
+          "step": 3,
+          "action": "以另一用户 U10009 立即调用同一接口领取，Header 携带 Bearer TKN-U10009-20261214",
+          "expected": "响应 HTTP 409，code=3004，message=\"优惠券已领完\"，data 为空"
+        },
+        {
+          "step": 4,
+          "action": "再次查询 coupon.stock、已领取数量与 user_coupon 中该券的记录数",
+          "expected": "coupon.stock 仍为 0，已领取数量保持 1000（不超过发放总量 1000）；user_coupon 中该券记录仅 1 条，归属 U10008，状态 UNUSED"
+        }
+      ],
+      "expected_result": "库存为 1 时 U10008 领取成功：HTTP 200、code=0、data.status=\"未使用\"，coupon.stock 由 1 变为 0 且已领取数量达到发放总量 1000；随后 U10009 领取返回 HTTP 409、code=3004、message=\"优惠券已领完\"，coupon.stock 保持 0 且已领取数量不超过 1000；user_coupon 中该券仅 1 条记录且归属 U10008。",
+      "postconditions": [
+        "券库存为 0，总量 1000 全部发完",
+        "U10008 持有 1 张未使用券，U10009 未获得券"
+      ],
+      "traceability": {
+        "rule_ids": ["BR-F-CLAIM-001-02", "BR-F-CLAIM-001-03"],
+        "source_sections": ["3.3 用户领取", "4 非功能需求"]
+      },
+      "tags": ["领取成功", "库存1张", "边界值", "库存归零", "P0"],
+      "review": { "status": "pending", "score": null, "issues": [] }
+    },
+    {
+      "case_id": "TC-F-CLAIM-001-009",
+      "feature_id": "F-CLAIM-001",
+      "title": "已领取2张达到每人限领上限后再次领取被拒绝并返回3005",
+      "type": "boundary",
+      "priority": "P0",
+      "technique": "boundary_value",
+      "automation": "api",
+      "preconditions": [
+        "用户 U10010 已登录用户端 App，持有有效 token TKN-U10010-20261215",
+        "券 CPN202612070009「双12家电满减券」状态为「已发布」，每人限领 2 张，剩余库存 98",
+        "U10010 已于 2026-12-01 09:00:00、2026-12-02 09:00:00 各领取 1 张，共 2 张，均处于「未使用」",
+        "当前时间 2026-12-15 20:00:00，处于券有效期内，用户限领额度已用尽但库存充足"
+      ],
+      "test_data": [
+        { "field": "券ID", "value": "CPN202612070009" },
+        { "field": "券名称", "value": "双12家电满减券" },
+        { "field": "每人限领", "value": "2" },
+        { "field": "用户已领张数", "value": "2" },
+        { "field": "首次领取时间", "value": "2026-12-01 09:00:00" },
+        { "field": "第二次领取时间", "value": "2026-12-02 09:00:00" },
+        { "field": "剩余库存", "value": "98" },
+        { "field": "用户ID", "value": "U10010" },
+        { "field": "登录token", "value": "TKN-U10010-20261215" },
+        { "field": "请求体", "value": "{\"coupon_id\":\"CPN202612070009\"}" },
+        { "field": "请求时间", "value": "2026-12-15 20:00:00" }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "以 U10010 登录用户端，进入「我的券 > 未使用」确认已有 CPN202612070009 的 2 张券",
+          "expected": "列表展示 2 张「双12家电满减券」，状态均为「未使用」，券详情累计张数为 2"
+        },
+        {
+          "step": 2,
+          "action": "回到「领券中心」查看该券卡片按钮状态",
+          "expected": "按钮文案为「已达限领上限」且置灰不可点击，卡片提示「每人限领 2 张，您已领取 2 张」"
+        },
+        {
+          "step": 3,
+          "action": "绕过前端调用 POST /api/coupon/claim，Body {\"coupon_id\":\"CPN202612070009\"}，Header 携带 Bearer TKN-U10010-20261215",
+          "expected": "响应 HTTP 409，code=3005，message=\"已达每人限领上限，不可再领\"，data 为空"
+        },
+        {
+          "step": 4,
+          "action": "查询 coupon.stock、user_coupon 中 U10010 记录数与埋点",
+          "expected": "coupon.stock=98 未扣减；user_coupon 中 U10010 对 CPN202612070009 的记录数仍为 2；埋点 coupon_claim_fail 上报 fail_reason=PER_USER_LIMIT、user_id=U10010"
+        }
+      ],
+      "expected_result": "达到每人限领上限后领取被拒绝：HTTP 409 且 code=3005、message=\"已达每人限领上限，不可再领\"；前端按钮为「已达限领上限」置灰；coupon.stock 保持 98，user_coupon 中 U10010 记录数保持 2 张，无第 3 张券生成；埋点 coupon_claim_fail 上报 fail_reason=PER_USER_LIMIT。",
+      "postconditions": [
+        "U10010 名下仍为 2 张未使用券，无法再领",
+        "券库存 98 不变，其他用户不受影响"
+      ],
+      "traceability": {
+        "rule_ids": ["BR-F-CLAIM-001-02"],
+        "source_sections": ["3.3 用户领取"]
+      },
+      "tags": ["领取失败", "每人限领", "上限边界", "P0"],
+      "review": { "status": "pending", "score": null, "issues": [] }
+    },
+    {
+      "case_id": "TC-F-CLAIM-001-010",
+      "feature_id": "F-CLAIM-001",
+      "title": "1秒内重复提交3次领取请求仅返回同一用户券且库存只扣减1次",
+      "type": "state",
+      "priority": "P0",
+      "technique": "concurrency",
+      "automation": "api",
+      "preconditions": [
+        "用户 U10011 已登录用户端 App，持有有效 token TKN-U10011-20261215",
+        "券 CPN202612070010「双12数码满减券」状态为「已发布」，每人限领 3 张，剩余库存 100",
+        "U10011 已领取 0 张，当前时间 2026-12-15 21:00:00，处于券有效期内",
+        "接口幂等键设计为「用户 ID + 券 ID + 1 秒窗口」"
+      ],
+      "test_data": [
+        { "field": "券ID", "value": "CPN202612070010" },
+        { "field": "券名称", "value": "双12数码满减券" },
+        { "field": "用户ID", "value": "U10011" },
+        { "field": "登录token", "value": "TKN-U10011-20261215" },
+        { "field": "请求体", "value": "{\"coupon_id\":\"CPN202612070010\"}" },
+        { "field": "第1次请求时刻", "value": "2026-12-15 21:00:00.000" },
+        { "field": "第2次请求时刻", "value": "2026-12-15 21:00:00.300" },
+        { "field": "第3次请求时刻", "value": "2026-12-15 21:00:00.800" },
+        { "field": "领取前库存", "value": "100" },
+        { "field": "每人限领", "value": "3" }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "在 2026-12-15 21:00:00.000 发起第 1 次 POST /api/coupon/claim，Header 携带 Bearer TKN-U10011-20261215，Body {\"coupon_id\":\"CPN202612070010\"}",
+          "expected": "响应 HTTP 200，code=0，message=\"success\"，data.user_coupon_id=UC2026121500001，data.status=\"未使用\"，data.duplicated=false"
+        },
+        {
+          "step": 2,
+          "action": "在 21:00:00.300 使用完全相同的 Header 与 Body 发起第 2 次请求",
+          "expected": "响应 HTTP 200，code=0，data.user_coupon_id 仍为 UC2026121500001，data.duplicated=true，data.status=\"未使用\"，不返回 409"
+        },
+        {
+          "step": 3,
+          "action": "在 21:00:00.800 发起第 3 次相同请求",
+          "expected": "响应 HTTP 200，code=0，data.user_coupon_id 仍为 UC2026121500001，data.duplicated=true"
+        },
+        {
+          "step": 4,
+          "action": "查询 coupon.stock、user_coupon 中 U10011 记录数与埋点统计",
+          "expected": "coupon.stock=99（仅扣减 1 次）；user_coupon 中 U10011 对 CPN202612070010 仅 1 条记录 UC2026121500001、状态 UNUSED；埋点 coupon_claim_success 成功事件仅 1 次，coupon_claim_fail 无记录"
+        },
+        {
+          "step": 5,
+          "action": "刷新「我的券 > 未使用」列表",
+          "expected": "列表仅展示 1 张「双12数码满减券」，状态「未使用」，无重复券"
+        }
+      ],
+      "expected_result": "三次 1 秒内重复请求全部返回 HTTP 200 且 code=0，data.user_coupon_id 均为 UC2026121500001，第 2、3 次 data.duplicated=true；coupon.stock 由 100 仅减为 99；user_coupon 仅生成 1 条 U10011 记录且状态「未使用」；埋点 coupon_claim_success 成功事件仅 1 次、coupon_claim_fail 无记录；「我的券」仅展示 1 张券。",
+      "postconditions": [
+        "用户 U10011 持有 1 张未使用券，剩余限领额度 2 张",
+        "券库存为 99，未发生重复扣减"
+      ],
+      "traceability": {
+        "rule_ids": ["BR-F-CLAIM-001-04"],
+        "source_sections": ["3.3 用户领取"]
+      },
+      "tags": ["幂等", "重复请求", "1秒窗口", "库存不重复扣减", "P0"],
+      "review": { "status": "pending", "score": null, "issues": [] }
+    },
+    {
+      "case_id": "TC-F-CLAIM-001-011",
+      "feature_id": "F-CLAIM-001",
+      "title": "超过1秒窗口后再次领取作为新请求成功并生成第2张未使用券",
+      "type": "boundary",
+      "priority": "P1",
+      "technique": "boundary_value",
+      "automation": "api",
+      "preconditions": [
+        "用户 U10012 已登录用户端 App，持有有效 token TKN-U10012-20261216",
+        "券 CPN202612070011「双12超市满减券」状态为「已发布」，每人限领 3 张，剩余库存 99",
+        "U10012 已于 2026-12-16 10:00:00.000 成功领取 1 张，user_coupon_id=UC2026121600001",
+        "当前时间 2026-12-16 10:00:01.500，距首次领取已超过 1 秒窗口"
+      ],
+      "test_data": [
+        { "field": "券ID", "value": "CPN202612070011" },
+        { "field": "券名称", "value": "双12超市满减券" },
+        { "field": "用户ID", "value": "U10012" },
+        { "field": "登录token", "value": "TKN-U10012-20261216" },
+        { "field": "请求体", "value": "{\"coupon_id\":\"CPN202612070011\"}" },
+        { "field": "首次领取时刻", "value": "2026-12-16 10:00:00.000" },
+        { "field": "首次用户券ID", "value": "UC2026121600001" },
+        { "field": "第2次请求时刻", "value": "2026-12-16 10:00:01.500" },
+        { "field": "窗口外间隔", "value": "1500ms" },
+        { "field": "领取前库存", "value": "99" },
+        { "field": "每人限领", "value": "3" }
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "action": "确认 U10012 已持有 1 张 CPN202612070011 券，user_coupon_id=UC2026121600001，coupon.stock=99",
+          "expected": "「我的券」展示 1 张「双12超市满减券」状态「未使用」，库存查询结果为 99"
+        },
+        {
+          "step": 2,
+          "action": "在 2026-12-16 10:00:01.500（距首次 1500ms）以相同 Header 与 Body 再次调用 POST /api/coupon/claim",
+          "expected": "响应 HTTP 200，code=0，message=\"success\"，data.user_coupon_id 为新值 UC2026121600002（不等于 UC2026121600001），data.duplicated=false，data.status=\"未使用\""
+        },
+        {
+          "step": 3,
+          "action": "查询 coupon.stock、user_coupon 中 U10012 的记录列表",
+          "expected": "coupon.stock=98；user_coupon 中 U10012 共 2 条记录：UC2026121600001 与 UC2026121600002，状态均为 UNUSED，领取时间分别为 10:00:00.000 与 10:00:01.500"
+        },
+        {
+          "step": 4,
+          "action": "刷新「我的券 > 未使用」列表",
+          "expected": "列表展示 2 张「双12超市满减券」，状态均为「未使用」，可分别选择下单"
+        }
+      ],
+      "expected_result": "窗口外再次领取被当作新请求：HTTP 200 且 code=0，返回新的 data.user_coupon_id=UC2026121600002 且 data.duplicated=false；coupon.stock 由 99 减为 98；user_coupon 中 U10012 记录数由 1 变为 2，两张券状态均为「未使用」；「我的券」展示 2 张券。",
+      "postconditions": [
+        "U10012 持有 2 张未使用券，剩余限领额度 1 张",
+        "券库存为 98"
+      ],
+      "traceability": {
+        "rule_ids": ["BR-F-CLAIM-001-04"],
+        "source_sections": ["3.3 用户领取"]
+      },
+      "tags": ["幂等", "1秒窗口边界", "窗口外新请求", "边界值", "P1"],
+      "review": { "status": "pending", "score": null, "issues": [] }
+    }
+  ],
+  "coverage": {
+    "total_cases": 11,
+    "positive_cases": 6,
+    "negative_cases": 5,
+    "boundary_cases": 4,
+    "techniques_used": [
+      "equivalence_partitioning",
+      "scenario",
+      "error_guessing",
+      "decision_table",
+      "state_transition",
+      "boundary_value",
+      "concurrency"
+    ],
+    "rules_covered": [
+      "BR-F-CLAIM-001-01",
+      "BR-F-CLAIM-001-02",
+      "BR-F-CLAIM-001-03",
+      "BR-F-CLAIM-001-04"
+    ]
+  },
+  "notes": [
+    "PRD 未定义领取失败的错误码与提示文案（见 open_questions 第 1 条），本文件按项目既有规范假设：code=3001 未开始（HTTP 409）、code=3002 已结束（HTTP 409）、code=3003 已暂停（HTTP 409）、code=3004 库存为 0（HTTP 409）、code=3005 达到每人限领（HTTP 409），需与开发确认后回填。",
+    "coverage 计数口径：total_cases=11 与用例数一致；positive_cases=6、negative_cases=5 按用例最终结果统计（TC-F-CLAIM-001-001/002/003/008/010/011 为成功路径，004/005/006/007/009 为被拒绝路径）；boundary_cases=4 对应 type=boundary 的 4 条；type 分布为 functional 3 / negative 3 / boundary 4 / state 1，其中 state 那条为幂等重复请求且结果为成功，已计入 positive_cases。",
+    "PRD 未定义幂等实现方式（Redis 1 秒窗口键或唯一索引）。本文件按「用户 ID + 券 ID + 1 秒窗口内返回首次成功结果、窗口外视为新请求」设计 TC-F-CLAIM-001-010/011；若实现为唯一索引永久幂等，TC-F-CLAIM-001-011 需改为第二次领取返回 code=3005 且库存不变。",
+    "站内信失败后的重试次数与补偿策略未定义（见 open_questions 第 3 条），TC-F-CLAIM-001-003 只断言「领取成功 + 站内信 0 条 + 失败告警 1 条」，不断言重试次数与最终送达。",
+    "「未开始」在 PRD 状态枚举中未单列，是「已发布且未到有效期开始时间」的派生状态；TC-F-CLAIM-001-004 按该派生状态设计，待产品确认前端按钮文案。",
+    "库存扣减与用户券生成是否同一事务未定义（见 open_questions 第 2 条），TC-F-CLAIM-001-007/008 只通过 coupon.stock、已领取数量与 user_coupon 记录数观测一致性，不假设内部事务或补偿实现。",
+    "PRD 第 4 节「同一用户 1 秒内最多 5 次请求，超出返回 429」属于接口防刷策略，本功能点未建模为业务规则；TC-F-CLAIM-001-010/011 的请求次数均 ≤3 次，不会触发 429。",
+    "未登录/过期 token 的 401 场景属于第 4 节安全要求，本功能点 business_rules 未定义对应规则；为避免 rule_ids 引用不存在的规则，本文件未单独建例，建议在 F-PERM-001 中补充。",
+    "站内信文案断言（TC-F-CLAIM-001-002/003）依据 PRD 3.6 消息通知与功能点 outputs 中「触发站内信事件（文案含券名称、面额/折扣、有效期）」；该章节未收录进 F-CLAIM-001 的 source_refs，故 traceability.source_sections 统一锚定为「3.3 用户领取」与「4 非功能需求」，不引用功能点之外的章节。",
+    "F-CLAIM-001 存在 impact=high 的开放问题（库存扣减与用户券生成是否同一事务、扣减失败的重试与补偿策略未说明）。本文件用例只断言 PRD 第 4 节明确要求的「库存不能小于 0、不能超卖」与成功时 stock 减 1，不依赖未定义的重试/补偿策略，因此未在 tags 中标记 blocked-by-open-question；若产品确认采用异步补偿，TC-F-CLAIM-001-003/007 的库存断言需复核。"
+  ]
+}

@@ -1,0 +1,797 @@
+{
+  "run_id": "RUN-DEMO-20261207-001",
+  "document": {
+    "title": "优惠券中心 V1.2 需求文档",
+    "source": "testcase-agent/examples/sample-prd.md",
+    "doc_hash": "sha256:sample",
+    "version": "V1.2",
+    "parsed_at": "2026-12-07T00:00:00Z"
+  },
+  "taxonomy": [
+    {
+      "path": ["优惠券中心"],
+      "description": "统一优惠券业务域，覆盖运营后台建券、审核发布、用户领取与使用核销。"
+    },
+    {
+      "path": ["优惠券中心", "券管理"],
+      "description": "运营后台的券模板生命周期管理，包含创建与审核发布两个子模块。"
+    },
+    {
+      "path": ["优惠券中心", "券管理", "创建"],
+      "description": "运营在后台创建满减券/折扣券草稿，校验字段与金额规则。"
+    },
+    {
+      "path": ["优惠券中心", "券管理", "审核发布"],
+      "description": "券状态机流转：草稿、待审核、已发布、暂停、已结束、已驳回。"
+    },
+    {
+      "path": ["优惠券中心", "用户端"],
+      "description": "用户端领取、下单使用、支付核销与退款退回等用户侧能力。"
+    },
+    {
+      "path": ["优惠券中心", "用户端", "领取"],
+      "description": "登录用户领取已发布优惠券，含库存、限领与幂等控制。"
+    },
+    {
+      "path": ["优惠券中心", "用户端", "核销"],
+      "description": "下单选券、锁券、支付核销、取消释放与退款退回。"
+    },
+    {
+      "path": ["优惠券中心", "权限与数据范围"],
+      "description": "运营、审核员、管理员、用户四类角色的功能权限与数据可见范围。"
+    }
+  ],
+  "features": [
+    {
+      "feature_id": "F-COUPON-001",
+      "title": "运营创建优惠券草稿",
+      "module_path": ["优惠券中心", "券管理", "创建"],
+      "category": "business",
+      "change_type": "new",
+      "priority": "P0",
+      "risk": "medium",
+      "description": "运营在运营后台填写券名称、券类型、使用门槛、有效期、发放总量、每人限领及面额/折扣后创建优惠券，创建成功后生成一条“草稿”状态的券记录。",
+      "actor": ["运营"],
+      "preconditions": [
+        "操作人已登录运营后台并具备运营角色",
+        "已确定券类型为满减券或折扣券（创建后不可修改）"
+      ],
+      "business_rules": [
+        {
+          "rule_id": "BR-F-COUPON-001-01",
+          "text": "券名称必填，长度 1–30 个字符，仅允许中英文、数字和空格，超长或含其他字符应创建失败。",
+          "source": {
+            "section": "3.1 优惠券创建",
+            "quote": "券名称：必填，1–30 个字符，允许中英文、数字和空格。"
+          },
+          "testable": true
+        },
+        {
+          "rule_id": "BR-F-COUPON-001-02",
+          "text": "满减券面额必填，取值为 0.01–10000 元且最多两位小数，同时面额必须小于等于使用门槛；面额大于门槛时创建失败。",
+          "source": {
+            "section": "3.1 优惠券创建",
+            "quote": "面额必须小于等于使用门槛。"
+          },
+          "testable": true
+        },
+        {
+          "rule_id": "BR-F-COUPON-001-03",
+          "text": "使用门槛必填，取值 0.01–100000 元，最多两位小数；越界或小数位超限时创建失败。",
+          "source": {
+            "section": "3.1 优惠券创建",
+            "quote": "使用门槛：必填，0.01–100000 元，最多两位小数。"
+          },
+          "testable": true
+        },
+        {
+          "rule_id": "BR-F-COUPON-001-04",
+          "text": "创建成功后券状态为“草稿”；草稿可编辑、删除，已提交审核或已发布的券不可删除。",
+          "source": {
+            "section": "3.1 优惠券创建",
+            "quote": "创建成功后，优惠券状态为“草稿”。草稿可以编辑、删除；已提交审核或已发布的优惠券不可删除。"
+          },
+          "testable": true
+        }
+      ],
+      "inputs": [
+        {
+          "name": "券名称",
+          "type": "string",
+          "required": true,
+          "constraints": "长度 1–30 个字符，允许中英文、数字和空格"
+        },
+        {
+          "name": "券类型",
+          "type": "enum",
+          "required": true,
+          "constraints": "满减券 | 折扣券；创建后不可修改"
+        },
+        {
+          "name": "使用门槛",
+          "type": "decimal",
+          "required": true,
+          "constraints": "0.01–100000 元，最多两位小数"
+        },
+        {
+          "name": "有效期开始时间",
+          "type": "datetime",
+          "required": true,
+          "constraints": "必须早于结束时间，与结束时间跨度最长 365 天"
+        },
+        {
+          "name": "有效期结束时间",
+          "type": "datetime",
+          "required": true,
+          "constraints": "必须晚于开始时间，与开始时间跨度最长 365 天"
+        },
+        {
+          "name": "发放总量",
+          "type": "integer",
+          "required": true,
+          "constraints": "1–1000000"
+        },
+        {
+          "name": "每人限领",
+          "type": "integer",
+          "required": true,
+          "constraints": "1–5"
+        },
+        {
+          "name": "使用说明",
+          "type": "string",
+          "required": false,
+          "constraints": "最多 200 个字符"
+        },
+        {
+          "name": "面额",
+          "type": "decimal",
+          "required": false,
+          "constraints": "满减券必填；0.01–10000 元，最多两位小数，且 ≤ 使用门槛"
+        },
+        {
+          "name": "折扣",
+          "type": "decimal",
+          "required": false,
+          "constraints": "折扣券必填；0.1–9.9 折，最多一位小数"
+        },
+        {
+          "name": "最高优惠金额",
+          "type": "decimal",
+          "required": false,
+          "constraints": "折扣券选填；0.01–5000 元，不填表示不限制"
+        }
+      ],
+      "outputs": [
+        "创建成功：返回券 ID 与“草稿”状态，券记录可按创建人查询",
+        "创建失败：返回字段级校验错误，不产生券记录",
+        "券创建成功埋点：券 ID、券类型、创建人、面额/折扣"
+      ],
+      "dependencies": [],
+      "source_refs": [
+        {
+          "section": "3.1 优惠券创建",
+          "quote": "运营可以在运营后台创建满减券和折扣券。"
+        },
+        {
+          "section": "3.1 优惠券创建",
+          "quote": "折扣：必填，0.1–9.9 折，最多一位小数。"
+        },
+        {
+          "section": "3.1 优惠券创建",
+          "quote": "最高优惠金额：选填，0.01–5000 元；不填表示不限制。"
+        }
+      ],
+      "ambiguities": [
+        {
+          "question": "折扣券的“最高优惠金额”与“使用门槛”之间是否要求大小关系（如必须 ≤ 门槛），文档未说明。",
+          "impact": "medium",
+          "source": {
+            "section": "3.1 优惠券创建",
+            "quote": "最高优惠金额：选填，0.01–5000 元；不填表示不限制。"
+          }
+        },
+        {
+          "question": "同一运营创建同名券是否允许、券名称是否全局唯一，文档未说明。",
+          "impact": "low",
+          "source": {
+            "section": "3.1 优惠券创建",
+            "quote": "券名称：必填，1–30 个字符，允许中英文、数字和空格。"
+          }
+        }
+      ],
+      "confidence": 0.9,
+      "status": "draft"
+    },
+    {
+      "feature_id": "F-AUDIT-001",
+      "title": "优惠券提交审核与审核发布",
+      "module_path": ["优惠券中心", "券管理", "审核发布"],
+      "category": "business",
+      "change_type": "new",
+      "priority": "P1",
+      "risk": "medium",
+      "description": "运营将草稿券提交审核使其进入待审核；审核员审核通过则券发布为“已发布”并记录审核人与审核时间，驳回则进入“已驳回”且必须填写驳回原因，运营修改后可再次提交。",
+      "actor": ["运营", "审核员"],
+      "preconditions": [
+        "存在该运营创建且状态为“草稿”的优惠券",
+        "操作人具备运营（提交）或审核员（审核）角色"
+      ],
+      "business_rules": [
+        {
+          "rule_id": "BR-F-AUDIT-001-01",
+          "text": "运营提交审核后券状态由“草稿”变为“待审核”；非草稿状态不允许提交审核。",
+          "source": {
+            "section": "3.2 审核与发布",
+            "quote": "运营提交审核：草稿 → 待审核。"
+          },
+          "testable": true
+        },
+        {
+          "rule_id": "BR-F-AUDIT-001-02",
+          "text": "审核员审核通过后券状态由“待审核”变为“已发布”，并记录审核人和审核时间。",
+          "source": {
+            "section": "3.2 审核与发布",
+            "quote": "审核员审核通过：待审核 → 已发布，记录审核人和审核时间。"
+          },
+          "testable": true
+        },
+        {
+          "rule_id": "BR-F-AUDIT-001-03",
+          "text": "审核员驳回后券状态由“待审核”变为“已驳回”，驳回原因必填且长度 1–200 字；未填或超长时驳回失败。",
+          "source": {
+            "section": "3.2 审核与发布",
+            "quote": "审核员驳回：待审核 → 已驳回，必须填写驳回原因（1–200 字）。"
+          },
+          "testable": true
+        },
+        {
+          "rule_id": "BR-F-AUDIT-001-04",
+          "text": "已发布的券不可修改券类型、面额/折扣、使用门槛、有效期、发放总量，仅“使用说明”可修改；修改被禁字段应被拒绝。",
+          "source": {
+            "section": "3.2 审核与发布",
+            "quote": "已发布的优惠券不可修改券类型、面额/折扣、使用门槛、有效期、发放总量；可以修改使用说明。"
+          },
+          "testable": true
+        }
+      ],
+      "inputs": [
+        {
+          "name": "券 ID",
+          "type": "string",
+          "required": true,
+          "constraints": "必须存在且属于当前操作人可见范围（运营仅限本人创建）"
+        },
+        {
+          "name": "审核动作",
+          "type": "enum",
+          "required": true,
+          "constraints": "提交审核 | 审核通过 | 驳回"
+        },
+        {
+          "name": "驳回原因",
+          "type": "string",
+          "required": false,
+          "constraints": "驳回时必填，1–200 字；通过或提交审核时忽略"
+        }
+      ],
+      "outputs": [
+        "券状态变更结果（待审核/已发布/已驳回）",
+        "审核通过时落库审核人与审核时间",
+        "驳回时落库驳回原因，运营侧可见",
+        "非法状态流转被拒绝并返回错误"
+      ],
+      "dependencies": ["F-COUPON-001"],
+      "source_refs": [
+        {
+          "section": "3.2 审核与发布",
+          "quote": "优惠券状态包括：草稿、待审核、已发布、暂停、已结束、已驳回。"
+        },
+        {
+          "section": "3.2 审核与发布",
+          "quote": "运营修改被驳回的券后可再次提交：已驳回 → 待审核。"
+        },
+        {
+          "section": "3.2 审核与发布",
+          "quote": "已结束的优惠券不可恢复。"
+        }
+      ],
+      "ambiguities": [
+        {
+          "question": "运营提交审核后能否撤回（待审核 → 草稿），文档未定义该回退路径。",
+          "impact": "medium",
+          "source": {
+            "section": "3.2 审核与发布",
+            "quote": "运营提交审核：草稿 → 待审核。"
+          }
+        },
+        {
+          "question": "管理员是否具备审核权限、能否代替审核员审核通过或驳回，文档未说明。",
+          "impact": "medium",
+          "source": {
+            "section": "3.2 审核与发布",
+            "quote": "审核员审核通过：待审核 → 已发布，记录审核人和审核时间。"
+          }
+        }
+      ],
+      "confidence": 0.85,
+      "status": "draft"
+    },
+    {
+      "feature_id": "F-CLAIM-001",
+      "title": "登录用户领取优惠券",
+      "module_path": ["优惠券中心", "用户端", "领取"],
+      "category": "business",
+      "change_type": "new",
+      "priority": "P0",
+      "risk": "high",
+      "description": "登录用户在用户端领取已发布且在有效期内的优惠券，服务端校验券状态、库存与每人限领后扣减库存并生成“未使用”的用户券，1 秒内重复请求幂等返回。",
+      "actor": ["用户"],
+      "preconditions": [
+        "用户已登录且身份校验通过",
+        "目标券状态为“已发布”且处于有效期内",
+        "券库存大于 0 且该用户未达每人限领"
+      ],
+      "business_rules": [
+        {
+          "rule_id": "BR-F-CLAIM-001-01",
+          "text": "未开始、已结束、暂停状态的券不可领取，请求应被拒绝且不扣减库存。",
+          "source": {
+            "section": "3.3 用户领取",
+            "quote": "未开始、已结束、暂停状态的券不可领取。"
+          },
+          "testable": true
+        },
+        {
+          "rule_id": "BR-F-CLAIM-001-02",
+          "text": "库存为 0 时不可领取；同一用户已领取数量达到“每人限领”上限后不可再领，两种情况均不生成用户券。",
+          "source": {
+            "section": "3.3 用户领取",
+            "quote": "库存为 0 时不可领取。"
+          },
+          "testable": true
+        },
+        {
+          "rule_id": "BR-F-CLAIM-001-03",
+          "text": "领取成功时发放总量库存扣减 1，并生成该用户的券记录，状态为“未使用”。",
+          "source": {
+            "section": "3.3 用户领取",
+            "quote": "领取成功时库存扣减 1，并生成用户券记录，状态为“未使用”。"
+          },
+          "testable": true
+        },
+        {
+          "rule_id": "BR-F-CLAIM-001-04",
+          "text": "同一用户对同一张券的重复请求必须幂等：1 秒内重复提交只返回一次成功结果，且不重复扣减库存。",
+          "source": {
+            "section": "3.3 用户领取",
+            "quote": "同一用户对同一张券的重复请求必须幂等：1 秒内重复提交只返回一次成功结果，不重复扣减库存。"
+          },
+          "testable": true
+        }
+      ],
+      "inputs": [
+        {
+          "name": "券 ID",
+          "type": "string",
+          "required": true,
+          "constraints": "必须存在且为已发布状态"
+        },
+        {
+          "name": "用户身份凭证",
+          "type": "string",
+          "required": true,
+          "constraints": "登录态 token，服务端校验用户身份，未登录拒绝"
+        },
+        {
+          "name": "用户 ID",
+          "type": "string",
+          "required": true,
+          "constraints": "由登录态解析，用于库存限领与幂等判定（用户 + 券 + 1 秒窗口）"
+        }
+      ],
+      "outputs": [
+        "领取成功：返回用户券记录与“未使用”状态，券库存减 1",
+        "领取失败：返回不可领取原因，库存与用户券记录均不变",
+        "触发站内信事件（文案含券名称、面额/折扣、有效期），发送失败不影响领取结果",
+        "领取成功/失败埋点：券 ID、用户 ID、失败原因"
+      ],
+      "dependencies": ["F-AUDIT-001"],
+      "source_refs": [
+        {
+          "section": "3.3 用户领取",
+          "quote": "登录用户可以在用户端领取已发布的优惠券。"
+        },
+        {
+          "section": "3.3 用户领取",
+          "quote": "同一用户领取数量达到每人限领后不可再领。"
+        },
+        {
+          "section": "4 非功能需求",
+          "quote": "库存一致性：任何情况下库存不能小于 0，不能超卖。"
+        }
+      ],
+      "ambiguities": [
+        {
+          "question": "库存不足、达到限领、幂等重复请求、并发扣减冲突等场景应返回什么错误码与提示文案，文档未定义。",
+          "impact": "medium",
+          "source": {
+            "section": "3.3 用户领取",
+            "quote": "同一用户对同一张券的重复请求必须幂等：1 秒内重复提交只返回一次成功结果，不重复扣减库存。"
+          }
+        },
+        {
+          "question": "库存扣减与用户券记录生成是否必须同一事务、扣减失败时的重试与补偿策略，文档未说明。",
+          "impact": "high",
+          "source": {
+            "section": "4 非功能需求",
+            "quote": "库存一致性：任何情况下库存不能小于 0，不能超卖。"
+          }
+        },
+        {
+          "question": "站内信发送失败后是否重试、重试次数与最终一致性要求，文档未说明。",
+          "impact": "low",
+          "source": {
+            "section": "3.3 用户领取",
+            "quote": "领取成功发送站内信；站内信发送失败不影响领取结果。"
+          }
+        }
+      ],
+      "confidence": 0.88,
+      "status": "draft"
+    },
+    {
+      "feature_id": "F-REDEEM-001",
+      "title": "下单选券与支付核销",
+      "module_path": ["优惠券中心", "用户端", "核销"],
+      "category": "business",
+      "change_type": "new",
+      "priority": "P0",
+      "risk": "high",
+      "description": "用户下单时系统按订单金额与门槛筛选可用券，下单锁定所选券、支付成功后核销、订单取消或支付超时后释放；全额退款时券退回用户账户并恢复为“未使用”。",
+      "actor": ["用户", "订单中心", "支付中心"],
+      "preconditions": [
+        "用户已持有状态为“未使用”且未过期的优惠券",
+        "订单已创建并确定订单金额",
+        "该订单未使用其他优惠券"
+      ],
+      "business_rules": [
+        {
+          "rule_id": "BR-F-REDEEM-001-01",
+          "text": "可用券按“当前订单金额 ≥ 使用门槛”筛选；同一订单只能使用一张优惠券，不可叠加使用。",
+          "source": {
+            "section": "3.4 使用与核销",
+            "quote": "同一订单只能使用一张优惠券，优惠券不可叠加。"
+          },
+          "testable": true
+        },
+        {
+          "rule_id": "BR-F-REDEEM-001-02",
+          "text": "下单时锁定优惠券，支付成功后核销；订单取消或支付超时后释放该券，券回到可用状态；过期、已使用、已锁定的券不可再次使用。",
+          "source": {
+            "section": "3.4 使用与核销",
+            "quote": "下单时锁定优惠券；支付成功后核销；订单取消或支付超时后释放优惠券。"
+          },
+          "testable": true
+        },
+        {
+          "rule_id": "BR-F-REDEEM-001-03",
+          "text": "订单全额退款时优惠券退回用户账户，状态恢复为“未使用”，有效期保持不变（不顺延）。",
+          "source": {
+            "section": "3.4 使用与核销",
+            "quote": "全额退款时，优惠券退回用户账户，状态恢复为“未使用”，有效期不变。"
+          },
+          "testable": true
+        },
+        {
+          "rule_id": "BR-F-REDEEM-001-04",
+          "text": "折扣券优惠金额 = 订单金额 × (1 - 折扣/10)，且不超过最高优惠金额；计算结果四舍五入到分。",
+          "source": {
+            "section": "3.4 使用与核销",
+            "quote": "折扣券优惠金额按“订单金额 × (1 - 折扣/10)”计算，最高不超过最高优惠金额；计算结果四舍五入到分。"
+          },
+          "testable": true
+        }
+      ],
+      "inputs": [
+        {
+          "name": "订单 ID",
+          "type": "string",
+          "required": true,
+          "constraints": "订单中心已创建的订单，用于锁定与核销关联"
+        },
+        {
+          "name": "券 ID",
+          "type": "string",
+          "required": true,
+          "constraints": "用户持有、状态为“未使用”且未过期；一单仅一张"
+        },
+        {
+          "name": "当前订单金额",
+          "type": "decimal",
+          "required": true,
+          "constraints": "必须 ≥ 券使用门槛；单位元，两位小数"
+        },
+        {
+          "name": "订单事件",
+          "type": "enum",
+          "required": true,
+          "constraints": "支付成功 | 订单取消 | 支付超时 | 全额退款"
+        }
+      ],
+      "outputs": [
+        "下单后券状态变为“已锁定”",
+        "支付成功后券状态变为“已使用（已核销）”并记录订单 ID 与优惠金额",
+        "取消或支付超时后券状态释放回“未使用”",
+        "全额退款后券状态恢复为“未使用”且有效期不变",
+        "核销埋点：券 ID、订单 ID、优惠金额"
+      ],
+      "dependencies": ["F-CLAIM-001"],
+      "source_refs": [
+        {
+          "section": "3.4 使用与核销",
+          "quote": "用户在下单页选择可用优惠券，系统按“当前订单金额 ≥ 使用门槛”筛选。"
+        },
+        {
+          "section": "3.4 使用与核销",
+          "quote": "过期、已使用、已锁定的优惠券不可再次使用。"
+        },
+        {
+          "section": "3.4 使用与核销",
+          "quote": "部分退款时优惠券是否退回，文档暂未确认，见开放问题 Q-001。"
+        }
+      ],
+      "ambiguities": [
+        {
+          "question": "部分退款时优惠券是否退回、退回后有效期是否顺延，文档明确标注未确认（Q-001）。",
+          "impact": "high",
+          "source": {
+            "section": "3.4 使用与核销",
+            "quote": "部分退款时优惠券是否退回，文档暂未确认，见开放问题 Q-001。"
+          }
+        },
+        {
+          "question": "支付超时的判定时长（锁券有效期）未定义，无法确定释放时点与并发占用行为。",
+          "impact": "high",
+          "source": {
+            "section": "3.4 使用与核销",
+            "quote": "下单时锁定优惠券；支付成功后核销；订单取消或支付超时后释放优惠券。"
+          }
+        },
+        {
+          "question": "筛选口径中的“当前订单金额”是否含运费、是否为优惠前金额，文档未说明。",
+          "impact": "medium",
+          "source": {
+            "section": "3.4 使用与核销",
+            "quote": "用户在下单页选择可用优惠券，系统按“当前订单金额 ≥ 使用门槛”筛选。"
+          }
+        }
+      ],
+      "confidence": 0.86,
+      "status": "draft"
+    },
+    {
+      "feature_id": "F-PERM-001",
+      "title": "优惠券角色权限与数据范围隔离",
+      "module_path": ["优惠券中心", "权限与数据范围"],
+      "category": "permission",
+      "change_type": "new",
+      "priority": "P0",
+      "risk": "high",
+      "description": "系统按运营、审核员、管理员三类后台角色限制优惠券的可见范围与可执行操作，并禁止除管理员外的角色查看他人领取记录明细。",
+      "actor": ["运营", "审核员", "管理员"],
+      "preconditions": [
+        "操作人已登录运营后台并绑定唯一角色",
+        "请求携带角色与用户身份，服务端鉴权"
+      ],
+      "business_rules": [
+        {
+          "rule_id": "BR-F-PERM-001-01",
+          "text": "运营只能查看和操作自己创建的优惠券，访问他人创建的券应被拒绝。",
+          "source": {
+            "section": "3.5 权限与数据范围",
+            "quote": "运营只能查看和操作自己创建的优惠券。"
+          },
+          "testable": true
+        },
+        {
+          "rule_id": "BR-F-PERM-001-02",
+          "text": "审核员可以查看待审核的优惠券并执行审核，但不能创建、编辑优惠券。",
+          "source": {
+            "section": "3.5 权限与数据范围",
+            "quote": "审核员可以查看待审核的优惠券并审核，但不能创建、编辑优惠券。"
+          },
+          "testable": true
+        },
+        {
+          "rule_id": "BR-F-PERM-001-03",
+          "text": "管理员可以查看全部优惠券，可以暂停/恢复/结束活动，但不能代替运营修改券面信息。",
+          "source": {
+            "section": "3.5 权限与数据范围",
+            "quote": "管理员可以查看全部优惠券，可以暂停/恢复/结束活动，但不能代替运营修改券面信息。"
+          },
+          "testable": true
+        },
+        {
+          "rule_id": "BR-F-PERM-001-04",
+          "text": "除管理员外，所有角色都不能查看其他用户的领取记录明细，越权查询应被拒绝。",
+          "source": {
+            "section": "3.5 权限与数据范围",
+            "quote": "所有角色都不能查看其他用户的领取记录明细，管理员除外。"
+          },
+          "testable": true
+        }
+      ],
+      "inputs": [
+        {
+          "name": "操作人用户 ID",
+          "type": "string",
+          "required": true,
+          "constraints": "来自登录态，用于数据范围过滤（创建人 = 当前用户）"
+        },
+        {
+          "name": "角色",
+          "type": "enum",
+          "required": true,
+          "constraints": "运营 | 审核员 | 管理员"
+        },
+        {
+          "name": "目标资源",
+          "type": "object",
+          "required": true,
+          "constraints": "券 ID 或领取记录；需校验归属与角色可见范围"
+        }
+      ],
+      "outputs": [
+        "按角色过滤后的券列表（运营：本人创建；审核员：待审核；管理员：全部）",
+        "越权操作被拒绝并返回权限错误",
+        "后台接口鉴权日志（操作人、角色、资源、结果）"
+      ],
+      "dependencies": [],
+      "source_refs": [
+        {
+          "section": "3.5 权限与数据范围",
+          "quote": "运营只能查看和操作自己创建的优惠券。"
+        },
+        {
+          "section": "2 角色与术语",
+          "quote": "管理员 | 查看和管理全部优惠券，可暂停活动"
+        },
+        {
+          "section": "4 非功能需求",
+          "quote": "安全：领取接口必须登录并校验用户身份；运营后台接口必须校验角色权限。"
+        }
+      ],
+      "ambiguities": [
+        {
+          "question": "管理员是否具备审核权限、是否可以删除优惠券，文档未定义。",
+          "impact": "medium",
+          "source": {
+            "section": "3.5 权限与数据范围",
+            "quote": "管理员可以查看全部优惠券，可以暂停/恢复/结束活动，但不能代替运营修改券面信息。"
+          }
+        },
+        {
+          "question": "运营转岗或离职后其历史券的归属与移交机制未定义，可能造成券无人可维护。",
+          "impact": "medium",
+          "source": {
+            "section": "3.5 权限与数据范围",
+            "quote": "运营只能查看和操作自己创建的优惠券。"
+          }
+        },
+        {
+          "question": "审核员“查看待审核的优惠券”是否跨业务线/全部运营，范围边界未说明。",
+          "impact": "low",
+          "source": {
+            "section": "3.5 权限与数据范围",
+            "quote": "审核员可以查看待审核的优惠券并审核，但不能创建、编辑优惠券。"
+          }
+        }
+      ],
+      "confidence": 0.92,
+      "status": "draft"
+    }
+  ],
+  "open_questions": [
+    {
+      "question_id": "Q-001",
+      "question": "部分退款时优惠券是否退回？退回后有效期是否顺延？",
+      "impact": "high",
+      "related_features": ["F-REDEEM-001"],
+      "source": {
+        "section": "3.4 使用与核销",
+        "quote": "部分退款时优惠券是否退回，文档暂未确认，见开放问题 Q-001。"
+      },
+      "status": "open",
+      "assumption": null
+    },
+    {
+      "question_id": "Q-002",
+      "question": "满减券和折扣券能否在同一订单叠加？当前文档只写了“同一订单只能使用一张优惠券”，未说明跨类型叠加。",
+      "impact": "medium",
+      "related_features": ["F-REDEEM-001"],
+      "source": {
+        "section": "6 开放问题",
+        "quote": "满减券和折扣券能否在同一订单叠加？当前文档只写了“同一订单只能使用一张优惠券”，未说明跨类型叠加。"
+      },
+      "status": "open",
+      "assumption": null
+    },
+    {
+      "question_id": "Q-003",
+      "question": "审核驳回后再次提交，是否保留原券 ID？历史领取记录如何处理？",
+      "impact": "medium",
+      "related_features": ["F-AUDIT-001"],
+      "source": {
+        "section": "6 开放问题",
+        "quote": "审核驳回后再次提交，是否保留原券 ID？历史领取记录如何处理？"
+      },
+      "status": "open",
+      "assumption": null
+    },
+    {
+      "question_id": "Q-004",
+      "question": "支付超时的判定时长（优惠券锁定有效期）未定义，锁券何时自动释放、释放是否需补偿未说明。",
+      "impact": "high",
+      "related_features": ["F-REDEEM-001"],
+      "source": {
+        "section": "3.4 使用与核销",
+        "quote": "下单时锁定优惠券；支付成功后核销；订单取消或支付超时后释放优惠券。"
+      },
+      "status": "open",
+      "assumption": null
+    },
+    {
+      "question_id": "Q-005",
+      "question": "领取接口在库存不足、达到每人限领、幂等重复请求、并发扣减冲突等场景下的错误码与提示文案未定义。",
+      "impact": "medium",
+      "related_features": ["F-CLAIM-001"],
+      "source": {
+        "section": "3.3 用户领取",
+        "quote": "同一用户对同一张券的重复请求必须幂等：1 秒内重复提交只返回一次成功结果，不重复扣减库存。"
+      },
+      "status": "open",
+      "assumption": null
+    },
+    {
+      "question_id": "Q-006",
+      "question": "运营提交审核后能否撤回（待审核 → 草稿），文档未定义该回退路径与撤回权限。",
+      "impact": "medium",
+      "related_features": ["F-AUDIT-001"],
+      "source": {
+        "section": "3.2 审核与发布",
+        "quote": "运营提交审核：草稿 → 待审核。"
+      },
+      "status": "open",
+      "assumption": null
+    },
+    {
+      "question_id": "Q-007",
+      "question": "折扣券的“最高优惠金额”与“使用门槛”是否要求大小关系？同一运营能否创建同名券（券名称是否唯一）？",
+      "impact": "medium",
+      "related_features": ["F-COUPON-001"],
+      "source": {
+        "section": "3.1 优惠券创建",
+        "quote": "最高优惠金额：选填，0.01–5000 元；不填表示不限制。"
+      },
+      "status": "open",
+      "assumption": null
+    },
+    {
+      "question_id": "Q-008",
+      "question": "管理员是否具备审核、删除优惠券的权限？运营转岗或离职后其历史券的归属与移交如何处理？",
+      "impact": "medium",
+      "related_features": ["F-PERM-001"],
+      "source": {
+        "section": "3.5 权限与数据范围",
+        "quote": "管理员可以查看全部优惠券，可以暂停/恢复/结束活动，但不能代替运营修改券面信息。"
+      },
+      "status": "open",
+      "assumption": null
+    }
+  ],
+  "stats": {
+    "feature_count": 5,
+    "open_question_count": 8
+  }
+}

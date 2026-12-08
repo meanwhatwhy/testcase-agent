@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.local/schemas/review.schema.json",
+  "title": "TestCaseReview",
+  "description": "独立评审 Agent 的输出。评审只指出问题和缺失场景，不重写用例正文。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "run_id",
+    "feature_id",
+    "score",
+    "verdict",
+    "dimensions",
+    "issues",
+    "missing_scenarios",
+    "duplicate_groups",
+    "approved_case_ids",
+    "summary"
+  ],
+  "properties": {
+    "run_id": { "type": "string" },
+    "feature_id": { "type": "string", "pattern": "^F-[A-Z0-9-]+$" },
+    "score": { "type": "number", "minimum": 0, "maximum": 100 },
+    "verdict": {
+      "type": "string",
+      "enum": ["pass", "revise", "reject"]
+    },
+    "dimensions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "coverage",
+        "correctness",
+        "executability",
+        "independence",
+        "traceability",
+        "conciseness"
+      ],
+      "properties": {
+        "coverage": { "type": "number", "minimum": 0, "maximum": 30 },
+        "correctness": { "type": "number", "minimum": 0, "maximum": 25 },
+        "executability": { "type": "number", "minimum": 0, "maximum": 20 },
+        "independence": { "type": "number", "minimum": 0, "maximum": 10 },
+        "traceability": { "type": "number", "minimum": 0, "maximum": 10 },
+        "conciseness": { "type": "number", "minimum": 0, "maximum": 5 }
+      }
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["case_id", "severity", "type", "message", "suggestion"],
+        "properties": {
+          "case_id": { "type": "string" },
+          "severity": {
+            "type": "string",
+            "enum": ["blocker", "major", "minor"]
+          },
+          "type": { "type": "string" },
+          "message": { "type": "string" },
+          "suggestion": { "type": "string" }
+        }
+      }
+    },
+    "missing_scenarios": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "duplicate_groups": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "minItems": 2,
+        "items": { "type": "string" }
+      }
+    },
+    "approved_case_ids": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "summary": { "type": "string" }
+  }
+}

@@ -1,0 +1,152 @@
+{
+  "run_id": "RUN-DEMO-20261207-001",
+  "feature_id": "F-CLAIM-001",
+  "score": 71,
+  "verdict": "revise",
+  "dimensions": {
+    "coverage": 22,
+    "correctness": 15,
+    "executability": 15,
+    "independence": 8,
+    "traceability": 8,
+    "conciseness": 3
+  },
+  "issues": [
+    {
+      "case_id": "F-CLAIM-001",
+      "severity": "major",
+      "type": "missing_permission",
+      "message": "P0 领取功能没有任何认证/权限用例：未登录、Authorization 缺失、token 过期或伪造时调用 POST /api/coupon/claim 应被拒绝且不扣库存。notes 把 401 场景转交 F-PERM-001，但 F-PERM-001 的 4 条规则只覆盖运营/审核员/管理员的后台数据范围与领取记录查看，不含用户端领取认证，实际无人覆盖；而 PRD §4「领取接口必须登录并校验用户身份」与功能点 inputs「未登录拒绝」都是明确可测的要求。",
+      "suggestion": "新增未认证用例：不携带 Authorization 直接调用领取接口，断言 HTTP 401、code≠0、coupon.stock 不变、user_coupon 不新增；再补一条过期/伪造 token 用例。若确由安全专项覆盖，需在 notes 写明具体用例编号，而不是笼统转交 F-PERM-001。"
+    },
+    {
+      "case_id": "TC-F-CLAIM-001-007",
+      "severity": "major",
+      "type": "missing_concurrency",
+      "message": "库存不超卖只在「库存已为 0」的前提下验证：007 第 4 步 20 个用户并发时库存本就是 0，全部失败是平凡结论，无法暴露并发扣减竞态；008 是 U10008 先领完、U10009 再领的串行场景，也不构成竞争。PRD §4「任何情况下库存不能小于 0，不能超卖」与功能点 impact=high 的歧义（扣减与用户券生成是否同一事务）都要求真实并发验证。",
+      "suggestion": "新增或改造为真实并发用例：库存 5、每人限领 1，50 个不同用户在同一时刻（barrier）并发调用，断言成功响应恰好 5 个、coupon.stock=0 且查询期间从不为负、user_coupon 恰好 5 条且归属与成功响应对应；再断言 20 个失败请求均无库存副作用。"
+    },
+    {
+      "case_id": "TC-F-CLAIM-001-004",
+      "severity": "major",
+      "type": "fabricated_expected",
+      "message": "004/005/006/007/008/009 把 PRD 未定义的错误码与提示文案写成硬断言（code=3001/3002/3003/3004/3005 及「优惠券未开始，暂不可领取」等），而 PRD §3.3 只规定「不可领取」，错误码与文案正是开放问题 Q-005 声明未定义的内容；notes 自认属假设、需与开发确认，但用例仍把它作为确定通过标准，执行时会把实现差异误报为缺陷。",
+      "suggestion": "负向用例改为断言语义层：HTTP 4xx（409/400 待确认）、业务 code≠0、响应含可判定的失败原因、coupon.stock 与 user_coupon 无变化；错误码与文案抽成参数化配置并标注「待 Q-005 确认」。成功路径的 code=0/message=\"success\" 同属未定义契约，建议在 notes 统一声明接口契约假设。"
+    },
+    {
+      "case_id": "TC-F-CLAIM-001-010",
+      "severity": "major",
+      "type": "fabricated_expected",
+      "message": "010 引入 PRD 未定义的响应字段 data.duplicated，并据此规定第 2、3 次重复请求仍返回 HTTP 200 + code=0 + duplicated=true。BR-04 只说「1 秒内重复提交只返回一次成功结果，不重复扣减库存」，既未定义重复请求的响应契约，也未定义 duplicated 标记；同时 010 断言「coupon_claim_success 仅 1 次、coupon_claim_fail 无记录」，而 PRD §5 只要求记录券 ID、用户 ID、失败原因，未规定幂等重复是否重复埋点。",
+      "suggestion": "删除 data.duplicated 断言，改为断言「三次响应返回同一 user_coupon_id、user_coupon 仅新增 1 条、coupon.stock 只减 1」；重复请求的 HTTP 状态与埋点口径列入待确认项，确认后再固化。"
+    },
+    {
+      "case_id": "TC-F-CLAIM-001-011",
+      "severity": "major",
+      "type": "unconfirmed_assumption",
+      "message": "011 把「超过 1 秒窗口的再次请求 = 新请求，返回新用户券 UC2026121600002、duplicated=false、库存再减 1」写成确定行为。BR-04 只约束 1 秒内的重复提交，未规定窗口外语义；notes 自认「若实现为唯一索引永久幂等，本用例需改为返回 code=3005 且库存不变」——该幂等实现方案尚未确认，属于把未确认歧义写成确定预期。",
+      "suggestion": "在幂等方案确认前，011 只保留可文档推导的部分（窗口外请求不应被 1 秒幂等键拦截、不重复扣减），并把「生成第 2 张新券」的预期参数化或标注 blocked-by-open-question；确认后再固化。"
+    },
+    {
+      "case_id": "TC-F-CLAIM-001-003",
+      "severity": "major",
+      "type": "fabricated_expected",
+      "message": "003 断言「站内信表 user_id=U10003 记录数为 0」与「存在 1 条消息发送失败告警」。PRD §3.3 只规定「站内信发送失败不影响领取结果」，未定义失败是否落库为 failed 记录，也未定义告警这一可观测对象；发送失败时落一条 status=failed 的记录是常见实现，按本用例会误判为缺陷。",
+      "suggestion": "只断言可推导部分：领取接口 HTTP 200/code=0、coupon.stock 减 1、user_coupon 新增 1 条、用户端未收到站内信；表行数与告警条数改为待确认项写入 notes，或在确认后端实现后再固化。"
+    },
+    {
+      "case_id": "F-CLAIM-001",
+      "severity": "major",
+      "type": "missing_boundary",
+      "message": "有效期时间边界未覆盖：004 取「距开始 7 天」、005 取「已结束」状态，均远离边界；缺少「领取时刻恰等于有效期开始时刻」「恰等于结束时刻 23:59:59」「已过结束时间但状态仍为已发布（定时结束任务未执行）」三类临界场景。最后一类正是 BR-01（按状态判定）与 BR-02/时间判定顺序的关键，也是「未开始/已结束」派生状态的真实风险点。",
+      "suggestion": "补三条边界用例：开始时间=当前时刻时领取成功；结束时间=当前时刻（含 23:59:59）时按产品口径允许或拒绝；已过结束时间但 status 仍为 PUBLISHED 时应拒绝，并断言库存与用户券不变。"
+    },
+    {
+      "case_id": "F-CLAIM-001",
+      "severity": "major",
+      "type": "missing_negative",
+      "message": "领取接口的输入合法性未覆盖：coupon_id 不存在、coupon_id 缺省、coupon_id 类型非法/超长均无用例。功能点 inputs 明确「券 ID 必填、必须存在且为已发布状态」，11 条用例只覆盖了「券存在但状态/库存/限领不满足」的分支，缺少最基础的入参校验失败流。",
+      "suggestion": "补一条参数校验用例（可参数化三组数据）：coupon_id 缺失、不存在、非法格式，分别断言 HTTP 400/404、业务 code≠0、错误信息可读、coupon.stock 与 user_coupon 无变化。"
+    },
+    {
+      "case_id": "TC-F-CLAIM-001-001",
+      "severity": "minor",
+      "type": "fabricated_expected",
+      "message": "多条用例把 PRD 未定义的前端文案写成断言：001「立即领取」「去使用」「剩余库存显示 100」、004「未开始」+「距开始 7 天」、005「已结束」、006「不可领取」、007「已领完」、009「已达限领上限」。PRD 只定义状态与语义，未定义按钮文案、库存展示与倒计时；004 的「距开始 7 天」（2026-12-07 21:40 → 12-15 00:00 实为 7 天 2 小时 20 分）取整口径也未定义。",
+      "suggestion": "前端断言改为语义判定：按钮不可点击/无领取入口、接口返回对应拒绝原因；文案与倒计时改为「包含关键字」或参数化配置，并在 notes 标注文案待 UI 稿确认。"
+    },
+    {
+      "case_id": "TC-F-CLAIM-001-005",
+      "severity": "minor",
+      "type": "ambiguous_expected",
+      "message": "005 第 1 步预期为「列表不展示该券，或展示时按钮为「已结束」且置灰」——用「或」把两种互斥可观察结果并列，任一成立都通过，无法判定失败。同类问题：006 第 4 步「退出并重新登录后刷新」只是重复 step1/step3 的结论，与领取意图无关，属冗余步骤；006 的 tags 宣称「恢复后可领」也没有任何步骤验证。",
+      "suggestion": "005 第 1 步按已确认产品口径二选一或拆成两个可独立判定的断言；006 删除第 4 步，或改为「管理员恢复为已发布后再领取成功」以支撑 tags 中的「恢复后可领」。"
+    },
+    {
+      "case_id": "TC-F-CLAIM-001-007",
+      "severity": "minor",
+      "type": "data_gap",
+      "message": "007 第 4 步使用 U20001~U20020 共 20 个用户，但 test_data 与前置均未提供这些账号的 token 或命名/获取规则，执行时无法取得凭证；011 前置未给出券的有效期起止，仅靠「处于券有效期内」无法复核边界（001/002/004 均给出了完整有效期，规范化程度不一致）。",
+      "suggestion": "在 test_data 中给出批量账号的生成方式（前缀、token 规则、准备脚本）或改为参数化用户池；011 前置补充有效期起止时间。"
+    },
+    {
+      "case_id": "TC-F-CLAIM-001-002",
+      "severity": "minor",
+      "type": "wrong_traceability",
+      "message": "002/003 的站内信断言来自 PRD §3.6 消息通知与功能点 outputs（文案含券名称、面额/折扣、有效期），但 traceability 只挂 BR-F-CLAIM-001-03 且 source_sections 仅「3.3 用户领取」/「4 非功能需求」；BR-03 的实际文本只讲库存扣减与用户券生成，无法追溯站内信断言，notes 也承认 §3.6 未收录进 source_refs。",
+      "suggestion": "把 §3.6 消息通知补进功能点 source_refs，并在 002/003 的 source_sections 增加「3.6 消息通知」；若功能点坚持不建模站内信，则把这两条断言拆到消息通知专项，避免 traceability 悬空。"
+    },
+    {
+      "case_id": "TC-F-CLAIM-001-010",
+      "severity": "minor",
+      "type": "technique_mismatch",
+      "message": "010 标 type=state、technique=concurrency，但三次请求是串行（间隔 300ms/500ms），并未验证两个请求同时到达时幂等键的原子性；type=state 也不贴合「重复请求幂等」的意图，且与 011 同属 BR-04 却分类不一致。",
+      "suggestion": "若保留串行设计，technique 改为 equivalence_partitioning/state_transition；若要验证并发幂等，另立一条「同一用户两个并发请求」用例（断言仅 1 条 user_coupon、库存只减 1、无 5xx）。"
+    },
+    {
+      "case_id": "TC-F-CLAIM-001-001",
+      "severity": "minor",
+      "type": "over_specification",
+      "message": "001/010/011 写死用户券 ID 精确值（UC2026120700001、UC2026121500001、UC2026121600001/2），该 ID 生成规则未在 PRD 定义，编号规则（日期+序号/雪花/UUID）一旦不同即全量误报；010 还用精确值表达「三次返回同一券」，本可用「相等且非空」表达。",
+      "suggestion": "改为断言 user_coupon_id 非空、符合约定正则（如已确认）、三次响应值相等且 user_coupon 仅 1 条；ID 规则未确认前不要写死具体值。"
+    },
+    {
+      "case_id": "TC-F-CLAIM-001-001",
+      "severity": "minor",
+      "type": "fabricated_schema",
+      "message": "全套用例断言的表名/字段名/枚举/埋点事件名均为实现层假设：coupon.stock、user_coupon.status=UNUSED、coupon.status=ENDED、user_coupon 表结构，以及埋点事件 coupon_claim_success/coupon_claim_fail 与 fail_reason=NOT_STARTED/ENDED/PAUSED/OUT_OF_STOCK/PER_USER_LIMIT。PRD §5 只描述「记录券 ID、用户 ID、失败原因」，未定义事件名与枚举取值，notes 也只披露了错误码假设。",
+      "suggestion": "在 notes 中把库表字段、枚举与埋点事件名一并声明为待确认假设，或改为通过接口/报表等外部可观察结果断言（如「领取量 +1、失败原因分类可查询」），避免把内部 schema 当契约。"
+    },
+    {
+      "case_id": "F-CLAIM-001",
+      "severity": "minor",
+      "type": "coverage_stats_inconsistent",
+      "message": "coverage.positive_cases=6、negative_cases=5 与按 type 的实际统计（functional 3 / negative 3 / boundary 4 / state 1）不一致，validate_cases.py 已给出告警；notes 用自定义「按最终结果」口径解释，但下游按 type 汇总会误读。另外 11 条用例全部未标记 blocked-by-open-question，而功能点存在 impact=high 的未答复歧义（扣减与用户券生成是否同一事务），validator 报了 11 条同类告警。",
+      "suggestion": "positive/negative 按 type 口径回填，或拆为 expected_success/expected_failure 独立字段并注明口径；对依赖 Q-005 与事务补偿歧义的用例补 blocked-by-open-question 标记。"
+    },
+    {
+      "case_id": "F-CLAIM-001",
+      "severity": "minor",
+      "type": "conciseness",
+      "message": "信息密度偏低：每条用例的 expected_result 与 steps[].expected 逐条重复，test_data 复述前置（券 ID/用户/token/库存），postconditions 再次复述库存与券数；11 条用例共用同一「查 coupon.stock + user_coupon + 埋点」四步模板，读者需在四处读同一份预期。",
+      "suggestion": "expected_result 只保留汇总断言（成功/失败、库存变化、券数变化），细节留在 steps；删除 test_data 中与前置重复的静态值；把库存/用户券/埋点核对合并为统一的核对步骤模板。"
+    }
+  ],
+  "missing_scenarios": [
+    "未认证领取：未登录、Authorization 缺失、token 过期或伪造 → 401，且库存与用户券不变（notes 转交的 F-PERM-001 未覆盖用户端领取认证）",
+    "真实并发抢库存：库存 5、50 用户同时领取 → 恰好 5 个成功、stock=0、任何时刻不为负、user_coupon 与成功数一致（007 以库存 0 为前提的并发属平凡通过）",
+    "有效期时刻边界：开始时刻恰好到达、结束时刻 23:59:59、已过结束时间但状态仍为已发布（定时结束任务延迟）时的领取判定",
+    "库存扣减成功但用户券写入失败时的一致性（是否同一事务、回滚/补偿）——依赖功能点 impact=high 的未答复歧义，确认前不得按猜测断言",
+    "防刷：同一用户 1 秒内第 6 次请求返回 429（PRD §4），本功能点未建模为业务规则，需确认归属后补例",
+    "入参校验：coupon_id 缺失、不存在、非法格式 → 400/404，且无副作用",
+    "达到每人限领与库存为 0 同时成立时的拒绝原因优先级（断言先判哪个条件）",
+    "满减券站内信文案中的「面额」要素校验（002 仅覆盖折扣券的折扣文案）",
+    "领取失败埋点 fail_reason 的枚举口径与成功/失败埋点字段完整性（PRD §5 未定义枚举）"
+  ],
+  "duplicate_groups": [],
+  "approved_case_ids": [
+    "TC-F-CLAIM-001-001",
+    "TC-F-CLAIM-001-002"
+  ],
+  "summary": "11 条用例覆盖全部 4 条业务规则（BR-01~04）：满减/折扣领取成功、库存扣减与生成未使用券、三种不可领状态、库存 0/1 与每人限领边界、1 秒幂等窗口均有对应用例，测试数据、接口与账号具体，无 blocker。但存在系统性缺陷：① 负向用例把 PRD 未定义（Q-005）的错误码 3001~3005 与文案写成硬断言，并把站内信失败落库 0 条、失败告警、埋点事件名与 fail_reason 枚举等未定义对象当作预期；② 010/011 臆造 data.duplicated 字段，011 把「窗口外=新请求」这一未确认实现写成确定行为；③ 覆盖缺口：未认证领取、真实并发抢库存（007 在库存 0 前提下的并发是平凡通过）、有效期时刻边界、coupon_id 非法/不存在均无用例，扣减与用户券是否同事务这一 high 影响歧义未进入待确认；④ 多处断言 PRD 未定义的前端按钮文案与用户券 ID 精确值，007 使用 20 个未提供凭证的账号，005 预期含「或」不可判定，expected_result/test_data/postconditions 逐条重复。建议先把接口契约、幂等语义与内部 schema 改为待确认断言，补认证与并发用例后再复审。"
+}
